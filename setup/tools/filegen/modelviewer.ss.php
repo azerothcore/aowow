@@ -71,9 +71,10 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     private const array ITEM_MODEL_DIRS = [['Weapon', ''], ['Shield', ''], ['Head', '_HuM'], ['Shoulder', ''], ['Quiver', ''], ['Ammo', ''], ['Pouch', '']];
 
-    private array $meshDone = [];                           // meshKey => bool
-    private array $texDone  = [];                           // texKey => bool
-    private bool  $force    = false;
+    private array $meshDone  = [];                          // meshKey => bool
+    private array $texDone   = [];                          // texKey => bool
+    private bool  $force     = false;
+    private int   $nWriteErr = 0;                           // output files that could not be written
 
     public function generate() : bool
     {
@@ -242,6 +243,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 CLI::write(' - '.($nOk + $nSkip).'/'.count($dbc['ItemDisplayInfo']), CLI::LOG_BLANK, true, true);
         }
         CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without model or textures', CLI::LOG_OK);
+
+        if ($this->nWriteErr)
+        {
+            CLI::write('[modelviewer] '.$this->nWriteErr.' files could not be written to '.self::DEST, CLI::LOG_ERROR);
+            return false;
+        }
 
         return true;
     }
@@ -566,7 +573,10 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
         imagesavealpha($im, true);
         if (!Util::writeDir(dirname($out)) || !imagepng($im, $out, 6))
+        {
+            $this->nWriteErr++;
             return null;
+        }
 
         $this->texDone[$key] = true;
         return $key;
@@ -575,7 +585,10 @@ CLISetup::registerSetup("build", new class extends SetupScript
     private function writeJson(string $file, array $data) : bool
     {
         if (!Util::writeDir(dirname($file)))
+        {
+            $this->nWriteErr++;
             return false;
+        }
 
         // json_encode fails on NAN/INF from malformed vertex data; writing its false would leave an empty file that later runs skip
         if (($json = json_encode($data, JSON_UNESCAPED_SLASHES)) === false)
@@ -584,7 +597,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
             return false;
         }
 
-        return file_put_contents($file, $json) !== false;
+        if (file_put_contents($file, $json) === false)
+        {
+            $this->nWriteErr++;
+            return false;
+        }
+
+        return true;
     }
 });
 

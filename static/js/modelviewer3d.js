@@ -169,8 +169,13 @@
         return {};
     }
 
+    var curChar = null;                                     // current choice, kept in memory too as storage can refuse writes
+
     function charGet()
     {
+        if (curChar)
+            return curChar;
+
         try
         {
             var c = JSON.parse(localStorage.getItem(STORAGE_CHAR));
@@ -184,6 +189,7 @@
 
     function charSet(c)
     {
+        curChar = c;
         try { localStorage.setItem(STORAGE_CHAR, JSON.stringify(c)); } catch (e) { }
     }
 
@@ -285,13 +291,17 @@
 
         function loadTexture(url)
         {
-            var tex = gl.createTexture();
+            var id  = loadId,
+                tex = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, tex);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
 
             var img = new Image();
             img.onload = function ()
             {
+                if (id != loadId)                           // tex was deleted by free(); binding it fails and the upload would hit another texture
+                    return;
+
                 var pot = !(img.width & (img.width - 1)) && !(img.height & (img.height - 1));
                 gl.bindTexture(gl.TEXTURE_2D, tex);
                 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -417,6 +427,7 @@
             if (!m.batches.length)
             {
                 m.buffers.forEach(function (b) { gl.deleteBuffer(b); });
+                m.textures.forEach(function (t) { gl.deleteTexture(t); });
                 return;
             }
 
@@ -707,8 +718,8 @@
     function charSelects(onChange)
     {
         var cur  = charGet(),
-            race = $('<select/>'),
-            sex  = $('<select/>');
+            race = $('<select/>', { 'aria-label': LANG.race }),
+            sex  = $('<select/>', { 'aria-label': LANG.gender });
 
         RACES.map(function (r) { return [r, g_chr_races[r] || r]; })
              .sort(function (a, b) { return $WH.strcmp(a[1], b[1]); })
@@ -790,10 +801,13 @@
                 viewer.load(KINDS[cfg.type], cfg.displayId).then(onDone);
             else
             {
-                var c = charGet();
-                viewer.loadItem(cfg.displayId, cfg.slot, c.race, c.sex).then(onDone);
+                var nLoads = 0,
+                    reload = function (c) { nLoads++; return viewer.loadItem(cfg.displayId, cfg.slot, c.race, c.sex); };
+
+                // a race or gender change supersedes the first load, which then resolves false too
+                reload(charGet()).then(function (shown) { if (nLoads == 1) onDone(shown); });
                 if (WORN_SLOTS.indexOf(cfg.slot) != -1)
-                    box.append(charSelects(function (c) { viewer.loadItem(cfg.displayId, cfg.slot, c.race, c.sex); }));
+                    box.append(charSelects(reload));
             }
         }
 

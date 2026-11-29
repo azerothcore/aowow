@@ -146,7 +146,7 @@ NPC, object and item pages can show their model in 3D below Quick Facts, rendere
 
 Pages that are already cached keep their old state until the cache expires, so empty `cache/template/` (or flush memcached) after changing `modelviewer_3d` or running the conversion again.
 
-To serve the model files from another host you control, copy both directories there and set `modelviewer_url` to their base URL (the directory that contains `models/` and `textures2/`). That host must allow cross-origin requests from your AoWoW site (CORS header `Access-Control-Allow-Origin`). When `modelviewer_url` is empty, the files are served from `static/modelviewer/`.
+To serve the model files from another host you control, copy both directories there and set `modelviewer_url` to their base URL (the directory that contains `models/` and `textures2/`). That host must allow cross-origin requests from your AoWoW site (CORS header `Access-Control-Allow-Origin`). When `modelviewer_url` is empty, the files are served from `static/modelviewer/` under `STATIC_URL`, which needs the same header if it is on another host.
 
 Models are shown in their resting pose without animations. Humanoid NPCs are shown without their equipment, and gameobjects that are WMOs (large buildings, ships) have no 3D view. Weapons, shields, helmets and shoulders are shown on their own (helmets use the human male model). Other armor is shown worn by a character, with a race and gender picker that defaults to a human male.
 
