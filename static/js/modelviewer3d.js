@@ -22,12 +22,29 @@
 
         TEX_HARDCODED  = 0,
 
+        TEX_BODY       = 1,
+        TEX_CAPE       = 2,
+        TEX_HAIR       = 6,
+        TEX_FUR        = 8,
+
         KINDS          = { 1: 'npc', 2: 'object', 3: 'item' },  // ModelViewer.show() types
         STORAGE_KEY    = 'aowow_modelviewer3d_hidden',
+        STORAGE_CHAR   = 'aowow_modelviewer3d_character',
+
+        // inventory types shown on a character: shirt, chest, waist, legs, feet, wrists, hands, back, tabard, robe
+        WORN_SLOTS     = [4, 5, 6, 7, 8, 9, 10, 16, 19, 20],
+        RACES          = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11],
+        DEFAULT_CHAR   = { race: 1, sex: 0 },               // human male
+
+        // body texture regions in a 256x256 layout, scaled to the skin size; item regions in ItemDisplayInfo order
+        REGIONS        = [[0, 0, 128, 64], [0, 64, 128, 64], [0, 128, 128, 32], [128, 0, 128, 64], [128, 64, 128, 32], [128, 96, 128, 64], [128, 160, 128, 64], [128, 224, 128, 32]],
+        RG_TORSO_UPPER = 3,
+        RG_LEG_UPPER   = 5,
+        RG_FACE_UPPER  = [0, 160, 128, 32],
+        RG_FACE_LOWER  = [0, 192, 128, 64],
         FOV            = Math.PI / 4;
 
     var STR = {
-        title:   '3D Model',
         hide:    'Hide 3D model',
         show:    'Show 3D model',
         help:    'Drag to rotate, scroll to zoom',
@@ -99,6 +116,67 @@
         return dataCache[key];
     }
 
+    var jsonCache = {};
+    function cachedJSON(url)
+    {
+        if (!jsonCache[url])
+        {
+            jsonCache[url] = getJSON(url);
+            jsonCache[url].catch(function () { delete jsonCache[url]; });
+        }
+
+        return jsonCache[url];
+    }
+
+    function loadImage(url)
+    {
+        return new Promise(function (resolve)
+        {
+            var img = new Image();
+            img.onload  = function () { resolve(img); };
+            img.onerror = function () { resolve(null); };
+            img.crossOrigin = 'anonymous';
+            img.src = url;
+        });
+    }
+
+    // geoset group => submesh id for the slot an item is worn in (wowdev.wiki ItemDisplayInfo geosetGroup)
+    function wornGeosets(slot, g)
+    {
+        switch (slot)
+        {
+            case 10: return { 4: 401 + g[0] };                                      // gloves
+            case 8:  return { 5: 501 + g[0] };                                      // boots
+            case 4:
+            case 5:
+            case 20: return { 8: 801 + g[0], 10: 1001 + g[1], 13: 1301 + g[2] };   // sleeves, doublet, robe
+            case 7:  return { 9: 901 + g[1], 13: 1301 + g[2] };                     // knee pads, trousers or robe
+            case 6:  return { 18: 1801 + g[0] };                                    // belt
+            case 19: return { 12: 1202 };                                           // tabard
+            case 16: return { 15: g[0] ? 1501 + g[0] : 1502 };                      // cape
+        }
+
+        return {};
+    }
+
+    function charGet()
+    {
+        try
+        {
+            var c = JSON.parse(localStorage.getItem(STORAGE_CHAR));
+            if (c && RACES.indexOf(c.race) != -1 && (c.sex == 0 || c.sex == 1))
+                return c;
+        }
+        catch (e) { }
+
+        return { race: DEFAULT_CHAR.race, sex: DEFAULT_CHAR.sex };
+    }
+
+    function charSet(c)
+    {
+        try { localStorage.setItem(STORAGE_CHAR, JSON.stringify(c)); } catch (e) { }
+    }
+
     function storageGet()
     {
         try { return localStorage.getItem(STORAGE_KEY) == '1'; } catch (e) { return false; }
@@ -137,11 +215,15 @@
     function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
     function norm(a)     { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
 
-    // character models: explicit geosets for hair/facial groups (0..3), first variant of every other group
-    function geosetVisible(id, geosets)
+    // character models: explicit geosets for hair/facial groups (0..3), worn items per group, else first variant of the group
+    function geosetVisible(id, geosets, groups)
     {
         if (!geosets)
             return true;
+
+        var group = Math.floor(id / 100);
+        if (groups && groups[group] != null && group > 0)
+            return id == groups[group];
 
         if (id < 400)
             return geosets.indexOf(id) != -1;
@@ -228,8 +310,21 @@
             model = null;
         }
 
+        function textureFromCanvas(c)
+        {
+            var tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            return tex;
+        }
+
         // upright: item models lie along +x (blade, handle); stand them up so they fill the tall canvas
-        function build(disp, mesh, upright)
+        // glTex: ready textures by M2 texture type (the composited character skin)
+        function build(disp, mesh, upright, glTex)
         {
             var pos = mesh.v, nrm = mesh.n,
                 bx  = sub(mesh.box[1], mesh.box[0]);
@@ -265,6 +360,9 @@
                 batches:  []
             };
 
+            for (var gt in glTex || {})
+                m.textures.push(glTex[gt]);
+
             var texByKey = {};
             var texture = function (key)
             {
@@ -282,14 +380,15 @@
 
             mesh.b.forEach(function (b)
             {
-                if (!geosetVisible(b.g, disp.geosets))
+                if (!geosetVisible(b.g, disp.geosets, disp.groups))
                     return;
 
                 var t = mesh.tex[b.t], key = null;
                 if (t)
                     key = t.type == TEX_HARDCODED ? t.file : (disp.tex[t.type] || null);
 
-                m.batches.push({ start: b.s, count: b.c, blend: b.b, flags: b.f, order: (b.b > BLEND_ALPHAKEY ? 1000 : 0) + b.p * 10 + b.l, tex: texture(key) });
+                var tex = t && glTex && glTex[t.type] ? glTex[t.type] : texture(key);
+                m.batches.push({ start: b.s, count: b.c, blend: b.b, flags: b.f, order: (b.b > BLEND_ALPHAKEY ? 1000 : 0) + b.p * 10 + b.l, tex: tex });
             });
 
             m.batches.sort(function (a, b) { return a.order - b.order; });
@@ -320,7 +419,7 @@
             m.radius = Math.max(0.1, Math.sqrt(dot(ext, ext)) / 2);
 
             model     = m;
-            cam.yaw   = upright ? Math.PI / 2 : 0;     // blades and axe heads face the side
+            cam.yaw   = disp.yaw || (upright ? Math.PI / 2 : 0); // blades and axe heads face the side
             cam.pitch = 0.15;
             cam.dist  = (Math.max(halfH, halfW / aspect) / Math.tan(FOV / 2) + halfW) * (opts.zoom || 1.1);
 
@@ -487,7 +586,139 @@
             });
         };
 
+        // skin with face, underwear and the item's body textures painted into their regions
+        function compositeSkin(chr, regions, sex)
+        {
+            var url  = function (k) { return k ? baseUrl() + '/textures2/' + k + '.png' : null; },
+                keys = [chr.skin, chr.faceLower, chr.faceUpper, chr.pelvis, chr.torso],
+                rk   = Object.keys(regions);
+
+            rk.forEach(function (r) { keys.push(regions[r][sex] || regions[r][sex ? 0 : 1]); });
+
+            return Promise.all(keys.map(function (k) { return k ? loadImage(url(k)) : null; })).then(function (imgs)
+            {
+                if (!imgs[0])
+                    return null;
+
+                var c   = document.createElement('canvas'),
+                    ctx = c.getContext('2d'),
+                    f   = imgs[0].width / 256,
+                    put = function (img, rect)
+                    {
+                        if (img)
+                            ctx.drawImage(img, rect[0] * f, rect[1] * f, rect[2] * f, rect[3] * f);
+                    };
+
+                c.width  = imgs[0].width;
+                c.height = imgs[0].height;
+                ctx.drawImage(imgs[0], 0, 0);
+                put(imgs[1], RG_FACE_LOWER);
+                put(imgs[2], RG_FACE_UPPER);
+                put(imgs[3], REGIONS[RG_LEG_UPPER]);
+                put(imgs[4], REGIONS[RG_TORSO_UPPER]);
+                rk.forEach(function (r, i) { put(imgs[5 + i], REGIONS[r]); });
+
+                return c;
+            });
+        }
+
+        // item page: the item's own model, or the item worn by a character for armor slots
+        this.loadItem = function (displayId, slot, race, sex)
+        {
+            free();
+            redraw();
+
+            if (!ok)
+            {
+                opts.message(STR.noWebGL);
+                return Promise.resolve(false);
+            }
+
+            var id = loadId;
+            opts.message(LANG.tooltip_loading);
+
+            return cachedJSON(baseUrl() + '/models/item/' + displayId + '.json').then(function (item)
+            {
+                if (item.wear && WORN_SLOTS.indexOf(slot) != -1)
+                {
+                    return cachedJSON(baseUrl() + '/models/character/' + race + '-' + sex + '.json').then(function (chr)
+                    {
+                        return Promise.all([cachedJSON(baseUrl() + '/models/mesh/' + chr.mesh + '.json'), compositeSkin(chr, item.wear.regions, sex)]).then(function (res)
+                        {
+                            if (id != loadId)
+                                return false;
+
+                            var tex = {};
+                            tex[TEX_HAIR] = chr.hair;
+                            tex[TEX_FUR]  = chr.fur;
+                            tex[TEX_CAPE] = item.wear.cape;
+
+                            var glTex = {};
+                            if (res[1])
+                                glTex[TEX_BODY] = textureFromCanvas(res[1]);
+
+                            // capes hang on the back
+                            build({ tex: tex, geosets: chr.geosets, groups: wornGeosets(slot, item.wear.geosets), yaw: slot == 16 ? Math.PI : 0 }, res[0], false, glTex);
+                            return true;
+                        });
+                    });
+                }
+
+                if (!item.mesh)
+                    throw new Error('no model');
+
+                return cachedJSON(baseUrl() + '/models/mesh/' + item.mesh + '.json').then(function (mesh)
+                {
+                    if (id != loadId)
+                        return false;
+
+                    build(item, mesh, true);
+                    return true;
+                });
+            }).then(function (shown)
+            {
+                if (id != loadId)
+                    return false;
+
+                opts.message(model ? null : STR.noModel);
+                return !!model;
+            }).catch(function ()
+            {
+                if (id == loadId)
+                    opts.message(STR.noModel);
+                return false;
+            });
+        };
+
         this.free = free;
+    }
+
+    // race and gender dropdowns for items worn by a character
+    function charSelects(onChange)
+    {
+        var cur  = charGet(),
+            race = $('<select/>'),
+            sex  = $('<select/>');
+
+        RACES.map(function (r) { return [r, g_chr_races[r] || r]; })
+             .sort(function (a, b) { return $WH.strcmp(a[1], b[1]); })
+             .forEach(function (r) { race.append($('<option/>', { val: r[0], text: r[1] })); });
+
+        sex.append($('<option/>', { val: 0, text: LANG.male }), $('<option/>', { val: 1, text: LANG.female }));
+        race.val(cur.race);
+        sex.val(cur.sex);
+
+        var change = function ()
+        {
+            cur = { race: parseInt(race.val()), sex: parseInt(sex.val()) };
+            charSet(cur);
+            onChange(cur);
+        };
+
+        race.on('change', change);
+        sex.on('change', change);
+
+        return $('<div/>', { 'class': 'modelviewer3d-character', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(race, ' ', sex);
     }
 
     /* inline viewer below Quick Facts */
@@ -513,12 +744,12 @@
             }),
             // button-red floats; the inline-block wrapper lets the row center it
             btnRow  = $('<div/>', { css: { 'text-align': 'center' } }).append($('<span/>', { css: { display: 'inline-block' } }).append(toggle)),
-            th      = $('<th/>', { id: 'infobox-model3d', text: STR.title }),
             box     = $('<div/>', { css: { position: 'relative', margin: '0 auto' } }),
             canvas  = $('<canvas/>', { attr: { width: 1, height: 1 }, css: { display: 'block', cursor: 'move', 'touch-action': 'pan-y' } })[0],
             msg     = $('<div/>', { css: { position: 'absolute', left: 0, right: 0, top: '45%', 'text-align': 'center', color: '#ccc', 'font-size': '11px' } }),
-            td      = $('<td/>').append($('<div/>', { 'class': 'infobox-spacer' }), btnRow, box.css('margin-top', '6px').append(canvas, msg)),
-            rows    = $('<tr/>').append(th).add($('<tr/>').append(td));
+            screen  = $('<div/>', { css: { position: 'relative' } }),
+            td      = $('<td/>').append($('<div/>', { 'class': 'infobox-spacer' }), btnRow, box.css('margin-top', '6px').append(screen.append(canvas, msg))),
+            rows    = $('<tr/>', { id: 'infobox-model3d' }).append(td);
 
         toggle.id = 'infobox-model3d-toggle';
         rows.insertAfter(qf.closest('tr').next('tr'));
@@ -538,11 +769,22 @@
             canvas.style.height = h + 'px';
 
             viewer = new Viewer(canvas, { message: function (t) { msg.text(t || '').toggle(!!t); } });
-            viewer.load(KINDS[cfg.type], cfg.displayId).then(function (shown)
+
+            var onDone = function (shown)
             {
                 if (!shown)                                 // nothing to show: drop the whole section
                     rows.remove();
-            });
+            };
+
+            if (KINDS[cfg.type] != 'item')
+                viewer.load(KINDS[cfg.type], cfg.displayId).then(onDone);
+            else
+            {
+                var c = charGet();
+                viewer.loadItem(cfg.displayId, cfg.slot, c.race, c.sex).then(onDone);
+                if (WORN_SLOTS.indexOf(cfg.slot) != -1)
+                    box.append(charSelects(function (c) { viewer.loadItem(cfg.displayId, cfg.slot, c.race, c.sex); }));
+            }
         }
 
         function apply()
@@ -600,7 +842,13 @@
             lbViewer = new Viewer(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
         }
 
-        lbViewer.load(KINDS[opt.type], opt.displayId);
+        if (KINDS[opt.type] == 'item')
+        {
+            var c = charGet();
+            lbViewer.loadItem(opt.displayId, opt.slot | 0, c.race, c.sex);
+        }
+        else
+            lbViewer.load(KINDS[opt.type], opt.displayId);
     }
 
     ModelViewer.show = function (opt)

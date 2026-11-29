@@ -10,22 +10,22 @@ if (!CLI)
 
 
 /*
- * Converts creature, gameobject and item models from the extracted client data into the files
+ * Converts creature, gameobject, item and character models from the extracted client data into the files
  * static/js/modelviewer3d.js renders when the config MODELVIEWER_3D is enabled.
  *
  * Input (MPQ extract in setup/mpqdata/ or --datasrc, original folder names, model folders in <locale>/ or next to it):
  *   <locale>/DBFilesClient/{CreatureDisplayInfo,CreatureDisplayInfoExtra,CreatureModelData,GameObjectDisplayInfo,ItemDisplayInfo,CharSections,CharHairGeosets,CharacterFacialHairStyles}.dbc
- *   Creature/, Character/, World/, Item/ObjectComponents/ (*.m2, *00.skin, *.blp) and Textures/BakedNpcTextures/ (*.blp)
+ *   Creature/, Character/, World/, Item/ObjectComponents/, Item/TextureComponents/ (*.m2, *00.skin, *.blp) and Textures/BakedNpcTextures/ (*.blp)
  *
  * Output:
  *   static/modelviewer/models/npc/<CreatureDisplayInfo.ID>.json
  *   static/modelviewer/models/object/<GameObjectDisplayInfo.ID>.json
- *   static/modelviewer/models/item/<ItemDisplayInfo.ID>.json     items with their own model (weapons, shields, helmets, shoulders, ...)
+ *   static/modelviewer/models/item/<ItemDisplayInfo.ID>.json     own model (weapons, helmets, ...) and/or what it looks like worn (body textures, geosets, cape)
+ *   static/modelviewer/models/character/<race>-<gender>.json     naked playable characters; the JS composites worn items onto their skin
  *   static/modelviewer/models/mesh/<model path>.json      geometry of the highest LOD (.skin 00), bind pose
  *   static/modelviewer/textures2/<texture path>.png
  *
- * WMO gameobjects (large buildings, ships) are not converted. Armor that is only a texture on the character
- * (chest, legs, gloves, ...) has no model of its own and is skipped; helmets use the human male model.
+ * WMO gameobjects (large buildings, ships) are not converted. Helmets use the human male model.
  */
 
 CLISetup::registerSetup("build", new class extends SetupScript
@@ -40,6 +40,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         'static/modelviewer/models/npc/',
         'static/modelviewer/models/object/',
         'static/modelviewer/models/item/',
+        'static/modelviewer/models/character/',
         'static/modelviewer/models/mesh/',
         'static/modelviewer/textures2/'
     );
@@ -56,6 +57,18 @@ CLISetup::registerSetup("build", new class extends SetupScript
     private const int CHARSECTION_HAIR = 3;
 
     // Item/ObjectComponents/<dir>/: [dir, model file suffix]; helmets exist per race and gender
+    // ItemDisplayInfo texture columns, in this order, map to these Item/TextureComponents/ folders
+    private const int   IDI_COL_REGION_TEX = 15;
+    private const array BODY_REGIONS       = ['ArmUpperTexture', 'ArmLowerTexture', 'HandTexture', 'TorsoUpperTexture', 'TorsoLowerTexture', 'LegUpperTexture', 'LegLowerTexture', 'FootTexture'];
+
+    // ChrRaces.ID => model folder, for the playable races items are shown on
+    private const array CHAR_RACES = [1 => 'Human', 2 => 'Orc', 3 => 'Dwarf', 4 => 'NightElf', 5 => 'Scourge', 6 => 'Tauren', 7 => 'Gnome', 8 => 'Troll', 10 => 'BloodElf', 11 => 'Draenei'];
+
+    // CharSections.BaseSection
+    private const int CHARSECTION_SKIN      = 0;
+    private const int CHARSECTION_FACE      = 1;
+    private const int CHARSECTION_UNDERWEAR = 4;
+
     private const array ITEM_MODEL_DIRS = [['Weapon', ''], ['Shield', ''], ['Head', '_HuM'], ['Shoulder', ''], ['Quiver', ''], ['Ammo', ''], ['Pouch', '']];
 
     private array $meshDone = [];                           // meshKey => bool
@@ -90,6 +103,8 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
         foreach ($dbc['CharHairGeosets'] as [, $race, $sex, $variation, $geoset])
             $hairGeo[$race][$sex][$variation] = $geoset;
+
+        $dbc['hairGeo'] = $hairGeo;
 
         foreach ($dbc['CharacterFacialHairStyles'] as [$race, $sex, $variation, $g1, $g2, $g3])
             $facialGeo[$race][$sex][$variation] = [100 + $g1, 300 + $g2, 200 + $g3];
@@ -159,40 +174,123 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
         CLI::write('[modelviewer] gameobject displays: '.$nOk.' written, '.$nSkip.' without model data or WMO', CLI::LOG_OK);
 
+        $this->convertCharacters($dbc);
+
         $nOk = $nSkip = 0;
         CLI::write('[modelviewer] converting '.count($dbc['ItemDisplayInfo']).' item displays');
-        foreach ($dbc['ItemDisplayInfo'] as $id => [, $model1, $model2, $tex1, $tex2])
+        foreach ($dbc['ItemDisplayInfo'] as $id => $row)
         {
-            // left model (left shoulder, main weapon), else the right one
+            [, $model1, $model2, $tex1, $tex2, , , $geo1, $geo2, $geo3] = $row;
+            $out = [];
+
+            // own model: left one (left shoulder, main weapon), else the right one
             [$model, $texture] = $model1 !== '' ? [$model1, $tex1] : [$model2, $tex2];
-            if ($model === '')
+            if ($model !== '')
             {
-                $nSkip++;
-                continue;
-            }
+                $base = preg_replace('/\.(mdx|mdl|m2)$/i', '', $model);
+                foreach (self::ITEM_MODEL_DIRS as [$dir, $suffix])
+                {
+                    if (!($mesh = $this->convertMesh('Item/ObjectComponents/'.$dir.'/'.$base.$suffix)))
+                        continue;
 
-            $mesh = null;
-            $base = preg_replace('/\.(mdx|mdl|m2)$/i', '', $model);
-            foreach (self::ITEM_MODEL_DIRS as [$dir, $suffix])
-                if ($mesh = $this->convertMesh('Item/ObjectComponents/'.$dir.'/'.$base.$suffix))
+                    $tex = [];
+                    if ($texture !== '' && ($t = $this->convertTexture(dirname($mesh).'/'.$texture)))
+                        $tex[self::TEX_ITEM] = $t;
+
+                    $out += ['mesh' => $mesh, 'tex' => (object)$tex, 'scale' => 1];
                     break;
+                }
+            }
 
-            if (!$mesh)
+            // worn on a character: body texture per region and gender, geoset groups, cape texture
+            $regions = [];
+            foreach (self::BODY_REGIONS as $i => $regionDir)
+            {
+                $name = $row[self::IDI_COL_REGION_TEX + $i];
+                if ($name === '')
+                    continue;
+
+                $byGender = [];
+                foreach (['M', 'F'] as $g)
+                {
+                    foreach ([$name.'_'.$g, $name.'_U', $name] as $file)
+                        if ($t = $this->convertTexture('Item/TextureComponents/'.$regionDir.'/'.$file))
+                            break;
+
+                    $byGender[] = $t;
+                }
+
+                if ($byGender[0] || $byGender[1])
+                    $regions[$i] = $byGender;
+            }
+
+            $cape = ($model === '' && $tex1 !== '') ? $this->convertTexture('Item/ObjectComponents/Cape/'.$tex1) : null;
+
+            if ($regions || $cape)
+                $out['wear'] = ['regions' => (object)$regions, 'geosets' => [$geo1, $geo2, $geo3], 'cape' => $cape];
+
+            if (!$out)
             {
                 $nSkip++;
                 continue;
             }
 
-            $tex = [];
-            if ($texture !== '' && ($t = $this->convertTexture(dirname($mesh).'/'.$texture)))
-                $tex[self::TEX_ITEM] = $t;
-
-            if ($this->writeJson(self::DEST.'models/item/'.$id.'.json', ['mesh' => $mesh, 'tex' => (object)$tex, 'scale' => 1]))
+            if ($this->writeJson(self::DEST.'models/item/'.$id.'.json', $out))
                 $nOk++;
+
+            if (($nOk + $nSkip) % 1000 == 0)
+                CLI::write(' - '.($nOk + $nSkip).'/'.count($dbc['ItemDisplayInfo']), CLI::LOG_BLANK, true, true);
         }
-        CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without a model of their own', CLI::LOG_OK);
+        CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without model or textures', CLI::LOG_OK);
 
         return true;
+    }
+
+    // naked character per playable race and gender with default skin, face, underwear and hair, to put worn items on
+    private function convertCharacters(array $dbc) : void
+    {
+        $sections = [];
+        foreach ($dbc['CharSections'] as [, $race, $sex, $section, $t1, $t2, $t3, , $variation, $color])
+            if ($variation == 0 && $color == 0 && !isset($sections[$race][$sex][$section]))
+                $sections[$race][$sex][$section] = [$t1, $t2, $t3];
+
+        // hair: first style that has a texture and a visible geoset
+        $hair = [];
+        foreach ($dbc['CharSections'] as [, $race, $sex, $section, $t1, , , , $variation, $color])
+            if ($section == self::CHARSECTION_HAIR && $color == 0 && $t1 !== '' && !isset($hair[$race][$sex]) && ($dbc['hairGeo'][$race][$sex][$variation] ?? 0))
+                $hair[$race][$sex] = [$t1, $dbc['hairGeo'][$race][$sex][$variation]];
+
+        $nOk = 0;
+        foreach (self::CHAR_RACES as $race => $folder)
+        {
+            foreach (['Male', 'Female'] as $sex => $gender)
+            {
+                if (!($mesh = $this->convertMesh('Character/'.$folder.'/'.$gender.'/'.$folder.$gender)))
+                {
+                    CLI::write('[modelviewer] no character model for '.$folder.' '.$gender, CLI::LOG_WARN);
+                    continue;
+                }
+
+                $tex = fn(?string $f) : ?string => $f ? $this->convertTexture($f) : null;
+                $s   = $sections[$race][$sex] ?? [];
+
+                $out = array(
+                    'mesh'      => $mesh,
+                    'skin'      => $tex($s[self::CHARSECTION_SKIN][0] ?? null),
+                    'fur'       => $tex($s[self::CHARSECTION_SKIN][1] ?? null),
+                    'faceLower' => $tex($s[self::CHARSECTION_FACE][0] ?? null),
+                    'faceUpper' => $tex($s[self::CHARSECTION_FACE][1] ?? null),
+                    'pelvis'    => $tex($s[self::CHARSECTION_UNDERWEAR][0] ?? null),
+                    'torso'     => $tex($s[self::CHARSECTION_UNDERWEAR][1] ?? null),
+                    'hair'      => $tex($hair[$race][$sex][0] ?? null),
+                    'geosets'   => [0, $hair[$race][$sex][1] ?? 1, 101, 201, 301]
+                );
+
+                if ($this->writeJson(self::DEST.'models/character/'.$race.'-'.$sex.'.json', $out))
+                    $nOk++;
+            }
+        }
+        CLI::write('[modelviewer] characters: '.$nOk.' written', CLI::LOG_OK);
     }
 
     /** @return array<int, array> rows keyed by first column; string columns resolved where they look like string offsets of the named DBC */
@@ -204,7 +302,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             'CreatureDisplayInfoExtra'  => [20],
             'CreatureModelData'         => [2],
             'GameObjectDisplayInfo'     => [1],
-            'ItemDisplayInfo'           => [1, 2, 3, 4],
+            'ItemDisplayInfo'           => [1, 2, 3, 4, 15, 16, 17, 18, 19, 20, 21, 22],
             'CharSections'              => [4, 5, 6],
             'CharHairGeosets'           => [],
             'CharacterFacialHairStyles' => []

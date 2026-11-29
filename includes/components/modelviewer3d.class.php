@@ -23,9 +23,10 @@ class ModelViewer3D
     );
 
     /**
+     * @param int $slot item inventory type; decides between the item's own model and the item worn by a character
      * @return array|false data for BUTTON_VIEW3D; false keeps the button disabled
      */
-    public static function button(int $type, int $typeId, int $displayId) : array|false
+    public static function button(int $type, int $typeId, int $displayId, int $slot = 0) : array|false
     {
         if (!Cfg::get('MODELVIEWER_3D') || $displayId <= 0)
             return false;
@@ -39,7 +40,11 @@ class ModelViewer3D
         if (!Cfg::get('MODELVIEWER_URL') && !file_exists(self::LOCAL_DIR.$kind.'/'.$displayId.'.json'))
             return false;
 
-        return ['type' => $jsType, 'typeId' => $typeId, 'displayId' => $displayId];
+        $button = ['type' => $jsType, 'typeId' => $typeId, 'displayId' => $displayId];
+        if ($type == Type::ITEM)
+            $button['slot'] = $slot;
+
+        return $button;
     }
 
     /**
@@ -51,7 +56,7 @@ class ModelViewer3D
         $url = rtrim(Cfg::get('MODELVIEWER_URL'), '/') ?: Cfg::get('STATIC_URL').'/modelviewer';
 
         return array(
-            [SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON(['url' => $url, 'type' => $button['type'], 'displayId' => $button['displayId']]).';'],
+            [SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON(['url' => $url, 'type' => $button['type'], 'displayId' => $button['displayId'], 'slot' => $button['slot'] ?? 0]).';'],
             [SC_JS_FILE,   'js/modelviewer3d.js']
         );
     }

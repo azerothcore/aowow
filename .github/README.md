@@ -140,13 +140,13 @@ To let players log in with their AzerothCore game account, configure the auth da
 
 NPC, object and item pages can show their model in 3D below Quick Facts, rendered in the browser with WebGL from files converted out of your own client data. Visitors can hide it, and "View in 3D" opens a larger view. It is disabled by default and makes no requests to other sites.
 
-1. Also extract these directories from the client archives into `setup/mpqdata/` (or `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/` and `Textures/BakedNpcTextures/`.
+1. Also extract these directories from the client archives into `setup/mpqdata/` (or `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` and `Textures/BakedNpcTextures/`.
 2. Run `php aowow --build=modelviewer`. It converts the models to `static/modelviewer/models/` and their textures to `static/modelviewer/textures2/` and takes a while. Add `--force` to convert again.
 3. Set `modelviewer_3d` to `1` via `php aowow --siteconfig`.
 
 To serve the model files from another host you control, copy both directories there and set `modelviewer_url` to their base URL (the directory that contains `models/` and `textures2/`). That host must allow cross-origin requests from your AoWoW site (CORS header `Access-Control-Allow-Origin`). When `modelviewer_url` is empty, the files are served from `static/modelviewer/`.
 
-Models are shown in their resting pose without animations. Humanoid NPCs are shown without their equipment, and gameobjects that are WMOs (large buildings, ships) have no 3D view. Items get a 3D view only when they have a model of their own (weapons, shields, helmets, shoulders, quivers); armor that is only drawn on the character, like chests or gloves, has none. Helmets use the human male model.
+Models are shown in their resting pose without animations. Humanoid NPCs are shown without their equipment, and gameobjects that are WMOs (large buildings, ships) have no 3D view. Weapons, shields, helmets and shoulders are shown on their own (helmets use the human male model). Other armor is shown worn by a character, with a race and gender picker that defaults to a human male.
 
 ## Troubleshooting
 
