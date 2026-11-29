@@ -587,7 +587,7 @@ class RemoteProfileList extends ProfileList
         }
 
         foreach ($talentLookup as $realm => $chars)
-            $talentLookup[$realm] = DB::Characters($realm)->selectCol('SELECT `guid` AS ARRAY_KEY, `spell` AS ARRAY_KEY2, `talentGroup` FROM character_talent ct WHERE `guid` IN %in', array_keys($chars));
+            $talentLookup[$realm] = DB::Characters($realm)->selectCol('SELECT `guid` AS ARRAY_KEY, `spell` AS ARRAY_KEY2, `specMask` FROM character_talent ct WHERE `guid` IN %in', array_keys($chars));
 
         $talentSpells = DB::Aowow()->selectAssoc('SELECT `spell` AS ARRAY_KEY, `tab`, `rank` FROM ::talents WHERE `class` IN %in', array_unique($talentSpells));
 
@@ -626,7 +626,7 @@ class RemoteProfileList extends ProfileList
             $curTpl['talenttree3'] = 0;
             if (!empty($talentLookup[$r][$g]))
             {
-                $talents = array_filter($talentLookup[$r][$g], function($v) use ($curTpl) { return $curTpl['activespec'] == $v; } );
+                $talents = array_filter($talentLookup[$r][$g], function($v) use ($curTpl) { return $v & (1 << $curTpl['activespec']); } );
                 foreach (array_intersect_key($talentSpells, $talents) as $spell => $data)
                     $curTpl['talenttree'.($data['tab'] + 1)] += $data['rank'];
             }

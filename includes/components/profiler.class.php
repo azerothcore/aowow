@@ -523,7 +523,12 @@ class Profiler
         /* talents + glyphs */
         /********************/
 
-        $t = DB::Characters($realmId)->selectCol('SELECT `talentGroup` AS ARRAY_KEY, `spell` AS ARRAY_KEY2, `spell` FROM character_talent WHERE `guid` = %i', $char['guid']);
+        // AC: character_talent.specMask is a bitmask of talent groups (1: first, 2: second)
+        $t = DB::Characters($realmId)->selectCol(
+           'SELECT 0 AS ARRAY_KEY, `spell` AS ARRAY_KEY2, `spell` FROM character_talent WHERE `guid` = %i AND `specMask` & 1 UNION ALL
+            SELECT 1 AS ARRAY_KEY, `spell` AS ARRAY_KEY2, `spell` FROM character_talent WHERE `guid` = %i AND `specMask` & 2',
+            $char['guid'], $char['guid']
+        );
         $g = DB::Characters($realmId)->selectAssoc('SELECT `talentGroup` AS ARRAY_KEY, `glyph1` AS "g1", `glyph2` AS "g4", `glyph3` AS "g5", `glyph4` AS "g2", `glyph5` AS "g3", `glyph6` AS "g6" FROM character_glyphs WHERE `guid` = %i', $char['guid']);
         for ($i = 0; $i < 2; $i++)
         {
@@ -808,7 +813,7 @@ class Profiler
 
         DB::Aowow()->qry('DELETE FROM ::profiler_completion_spells WHERE `id` = %i', $profileId);
 
-        if ($spells = DB::Characters($realmId)->selectCol('SELECT `spell` FROM character_spell WHERE `guid` = %i AND `disabled` = 0', $char['guid']))
+        if ($spells = DB::Characters($realmId)->selectCol('SELECT `spell` FROM character_spell WHERE `guid` = %i', $char['guid']))
             DB::Aowow()->qry('INSERT INTO ::profiler_completion_spells %m', array(
                 'id'      => array_fill(0, count($spells), $profileId),
                 'spellId' => $spells
