@@ -10,26 +10,28 @@ if (!CLI)
 
 
 /*
- * Converts creature and gameobject models from the extracted client data into the files
+ * Converts creature, gameobject and item models from the extracted client data into the files
  * static/js/modelviewer3d.js renders when the config MODELVIEWER_3D is enabled.
  *
  * Input (MPQ extract in setup/mpqdata/ or --datasrc, original folder names, model folders in <locale>/ or next to it):
- *   <locale>/DBFilesClient/{CreatureDisplayInfo,CreatureDisplayInfoExtra,CreatureModelData,GameObjectDisplayInfo,CharSections,CharHairGeosets,CharacterFacialHairStyles}.dbc
- *   Creature/, Character/, World/ (*.m2, *00.skin, *.blp) and Textures/BakedNpcTextures/ (*.blp)
+ *   <locale>/DBFilesClient/{CreatureDisplayInfo,CreatureDisplayInfoExtra,CreatureModelData,GameObjectDisplayInfo,ItemDisplayInfo,CharSections,CharHairGeosets,CharacterFacialHairStyles}.dbc
+ *   Creature/, Character/, World/, Item/ObjectComponents/ (*.m2, *00.skin, *.blp) and Textures/BakedNpcTextures/ (*.blp)
  *
  * Output:
  *   static/modelviewer/models/npc/<CreatureDisplayInfo.ID>.json
  *   static/modelviewer/models/object/<GameObjectDisplayInfo.ID>.json
+ *   static/modelviewer/models/item/<ItemDisplayInfo.ID>.json     items with their own model (weapons, shields, helmets, shoulders, ...)
  *   static/modelviewer/models/mesh/<model path>.json      geometry of the highest LOD (.skin 00), bind pose
  *   static/modelviewer/textures2/<texture path>.png
  *
- * WMO gameobjects (large buildings, ships) are not converted.
+ * WMO gameobjects (large buildings, ships) are not converted. Armor that is only a texture on the character
+ * (chest, legs, gloves, ...) has no model of its own and is skipped; helmets use the human male model.
  */
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
     protected array $info = array(
-        'modelviewer' => [[], CLISetup::ARGV_PARAM, 'Convert creature and gameobject models from the client data for the 3D viewer (config: MODELVIEWER_3D). Runs only when named explicitly.']
+        'modelviewer' => [[], CLISetup::ARGV_PARAM, 'Convert creature, gameobject and item models from the client data for the 3D viewer (config: MODELVIEWER_3D). Runs only when named explicitly.']
     );
 
     public bool $isOptional = true;
@@ -37,6 +39,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
     protected array $requiredDirs = array(
         'static/modelviewer/models/npc/',
         'static/modelviewer/models/object/',
+        'static/modelviewer/models/item/',
         'static/modelviewer/models/mesh/',
         'static/modelviewer/textures2/'
     );
@@ -46,10 +49,14 @@ CLISetup::registerSetup("build", new class extends SetupScript
     // M2 texture types
     private const int TEX_HARDCODED = 0;
     private const int TEX_BODY      = 1;
+    private const int TEX_ITEM      = 2;
     private const int TEX_HAIR      = 6;
     private const int TEX_MONSTER_1 = 11;
 
     private const int CHARSECTION_HAIR = 3;
+
+    // Item/ObjectComponents/<dir>/: [dir, model file suffix]; helmets exist per race and gender
+    private const array ITEM_MODEL_DIRS = [['Weapon', ''], ['Shield', ''], ['Head', '_HuM'], ['Shoulder', ''], ['Quiver', ''], ['Ammo', ''], ['Pouch', '']];
 
     private array $meshDone = [];                           // meshKey => bool
     private array $texDone  = [];                           // texKey => bool
@@ -67,7 +74,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $this->force = (bool)CLISetup::getOpt('force');
 
         $dbc = [];
-        foreach (['CreatureDisplayInfo', 'CreatureDisplayInfoExtra', 'CreatureModelData', 'GameObjectDisplayInfo', 'CharSections', 'CharHairGeosets', 'CharacterFacialHairStyles'] as $name)
+        foreach (['CreatureDisplayInfo', 'CreatureDisplayInfoExtra', 'CreatureModelData', 'GameObjectDisplayInfo', 'ItemDisplayInfo', 'CharSections', 'CharHairGeosets', 'CharacterFacialHairStyles'] as $name)
         {
             if (!($dbc[$name] = $this->readDBC($name)))
             {
@@ -152,6 +159,39 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
         CLI::write('[modelviewer] gameobject displays: '.$nOk.' written, '.$nSkip.' without model data or WMO', CLI::LOG_OK);
 
+        $nOk = $nSkip = 0;
+        CLI::write('[modelviewer] converting '.count($dbc['ItemDisplayInfo']).' item displays');
+        foreach ($dbc['ItemDisplayInfo'] as $id => [, $model1, $model2, $tex1, $tex2])
+        {
+            // left model (left shoulder, main weapon), else the right one
+            [$model, $texture] = $model1 !== '' ? [$model1, $tex1] : [$model2, $tex2];
+            if ($model === '')
+            {
+                $nSkip++;
+                continue;
+            }
+
+            $mesh = null;
+            $base = preg_replace('/\.(mdx|mdl|m2)$/i', '', $model);
+            foreach (self::ITEM_MODEL_DIRS as [$dir, $suffix])
+                if ($mesh = $this->convertMesh('Item/ObjectComponents/'.$dir.'/'.$base.$suffix))
+                    break;
+
+            if (!$mesh)
+            {
+                $nSkip++;
+                continue;
+            }
+
+            $tex = [];
+            if ($texture !== '' && ($t = $this->convertTexture(dirname($mesh).'/'.$texture)))
+                $tex[self::TEX_ITEM] = $t;
+
+            if ($this->writeJson(self::DEST.'models/item/'.$id.'.json', ['mesh' => $mesh, 'tex' => (object)$tex, 'scale' => 1]))
+                $nOk++;
+        }
+        CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without a model of their own', CLI::LOG_OK);
+
         return true;
     }
 
@@ -164,6 +204,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             'CreatureDisplayInfoExtra'  => [20],
             'CreatureModelData'         => [2],
             'GameObjectDisplayInfo'     => [1],
+            'ItemDisplayInfo'           => [1, 2, 3, 4],
             'CharSections'              => [4, 5, 6],
             'CharHairGeosets'           => [],
             'CharacterFacialHairStyles' => []

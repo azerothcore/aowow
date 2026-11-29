@@ -375,7 +375,7 @@ class ObjectBaseResponse extends TemplateResponse implements ICache
         );
 
         if ($this->redButtons[BUTTON_VIEW3D])
-            $this->addScript(...ModelViewer3D::scripts());
+            $this->addScript(...ModelViewer3D::scripts($this->redButtons[BUTTON_VIEW3D]));
 
 
         /**************/

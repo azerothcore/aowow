@@ -7,13 +7,20 @@ if (!defined('AOWOW_REVISION'))
 
 
 /*
- * "View in 3D" for NPC and object pages, rendered by static/js/modelviewer3d.js.
+ * 3D model below Quick Facts and "View in 3D" for NPC, object and item pages, rendered by static/js/modelviewer3d.js.
  * Off unless the config MODELVIEWER_3D is set. Model files come from `php aowow --build=modelviewer`
  * and are served from MODELVIEWER_URL, or from STATIC_URL/modelviewer when that is empty.
  */
 class ModelViewer3D
 {
     private const string LOCAL_DIR = 'static/modelviewer/models/';
+
+    // Type => [model dir, ModelViewer.show() type]
+    private const array KINDS = array(
+        Type::NPC    => ['npc',    1],
+        Type::OBJECT => ['object', 2],
+        Type::ITEM   => ['item',   3]
+    );
 
     /**
      * @return array|false data for BUTTON_VIEW3D; false keeps the button disabled
@@ -23,32 +30,28 @@ class ModelViewer3D
         if (!Cfg::get('MODELVIEWER_3D') || $displayId <= 0)
             return false;
 
-        $kind = match ($type)
-        {
-            Type::NPC    => 'npc',
-            Type::OBJECT => 'object',
-            default      => null
-        };
-
-        if (!$kind)
+        if (!isset(self::KINDS[$type]))
             return false;
+
+        [$kind, $jsType] = self::KINDS[$type];
 
         // with local files we know up front whether a model exists for this display
         if (!Cfg::get('MODELVIEWER_URL') && !file_exists(self::LOCAL_DIR.$kind.'/'.$displayId.'.json'))
             return false;
 
-        return ['type' => $type == Type::NPC ? 1 : 2, 'typeId' => $typeId, 'displayId' => $displayId];
+        return ['type' => $jsType, 'typeId' => $typeId, 'displayId' => $displayId];
     }
 
     /**
+     * @param array $button result of button()
      * @return array script definitions for TemplateResponse::addScript()
      */
-    public static function scripts() : array
+    public static function scripts(array $button) : array
     {
         $url = rtrim(Cfg::get('MODELVIEWER_URL'), '/') ?: Cfg::get('STATIC_URL').'/modelviewer';
 
         return array(
-            [SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON(['url' => $url]).';'],
+            [SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON(['url' => $url, 'type' => $button['type'], 'displayId' => $button['displayId']]).';'],
             [SC_JS_FILE,   'js/modelviewer3d.js']
         );
     }

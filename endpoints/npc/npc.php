@@ -352,7 +352,7 @@ class NpcBaseResponse extends TemplateResponse implements ICache
         );
 
         if ($this->redButtons[BUTTON_VIEW3D])
-            $this->addScript(...ModelViewer3D::scripts());
+            $this->addScript(...ModelViewer3D::scripts($this->redButtons[BUTTON_VIEW3D]));
 
      // if ($this->subject->getField('humanoid'))
      //     $this->redButtons[BUTTON_VIEW3D]['humanoid'] = 1;

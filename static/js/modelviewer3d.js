@@ -1,6 +1,7 @@
 /*
  * WebGL viewer for the files written by `php aowow --build=modelviewer`.
- * Loaded only when the config MODELVIEWER_3D is enabled; replaces ModelViewer.show() for NPCs and objects.
+ * Loaded only when the config MODELVIEWER_3D is enabled. Shows the model of the current page below Quick Facts
+ * and replaces ModelViewer.show() (the "View in 3D" button) with a larger view of the same model.
  * Models are drawn in their bind pose (no animations).
  */
 
@@ -21,9 +22,18 @@
 
         TEX_HARDCODED  = 0,
 
-        WIDTH          = 600,
-        HEIGHT         = 400,
+        KINDS          = { 1: 'npc', 2: 'object', 3: 'item' },  // ModelViewer.show() types
+        STORAGE_KEY    = 'aowow_modelviewer3d_hidden',
         FOV            = Math.PI / 4;
+
+    var STR = {
+        title:   '3D Model',
+        hide:    'Hide 3D model',
+        show:    'Show 3D model',
+        help:    'Drag to rotate, scroll to zoom',
+        noModel: 'No 3D model available.',
+        noWebGL: 'WebGL is not available in this browser.'
+    };
 
     var VS = [
         'attribute vec3 aPos;',
@@ -56,14 +66,6 @@
         '}'
     ].join('\n');
 
-    var gl, prog, loc = {}, canvas, msgDiv,
-        model = null,                                       // { buffers, batches, center, radius }
-        cam   = { yaw: 0, pitch: 0.15, dist: 10 },
-        drag  = null,
-        frame = 0,
-        loadId = 0,
-        fallbackTex;
-
     function baseUrl()
     {
         return (window.g_modelViewer3d && g_modelViewer3d.url) || (g_staticUrl + '/modelviewer');
@@ -78,6 +80,33 @@
 
             return r.json();
         });
+    }
+
+    // resolves with [display, mesh]; shared by the inline and the lightbox viewer
+    var dataCache = {};
+    function loadModelData(kind, displayId)
+    {
+        var key = kind + '/' + displayId;
+        if (!dataCache[key])
+        {
+            dataCache[key] = getJSON(baseUrl() + '/models/' + key + '.json').then(function (disp)
+            {
+                return getJSON(baseUrl() + '/models/mesh/' + disp.mesh + '.json').then(function (mesh) { return [disp, mesh]; });
+            });
+            dataCache[key].catch(function () { delete dataCache[key]; });
+        }
+
+        return dataCache[key];
+    }
+
+    function storageGet()
+    {
+        try { return localStorage.getItem(STORAGE_KEY) == '1'; } catch (e) { return false; }
+    }
+
+    function storageSet(hidden)
+    {
+        try { localStorage.setItem(STORAGE_KEY, hidden ? '1' : '0'); } catch (e) { }
     }
 
     /* matrices (column major) */
@@ -108,75 +137,6 @@
     function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
     function norm(a)     { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
 
-    /* GL setup */
-
-    function initGL()
-    {
-        gl = canvas.getContext('webgl', { alpha: false, antialias: true }) || canvas.getContext('experimental-webgl');
-        if (!gl)
-            return false;
-
-        var compile = function (type, src)
-        {
-            var s = gl.createShader(type);
-            gl.shaderSource(s, src);
-            gl.compileShader(s);
-            return s;
-        };
-
-        prog = gl.createProgram();
-        gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
-        gl.linkProgram(prog);
-        if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
-            return false;
-
-        ['aPos', 'aNrm', 'aUv'].forEach(function (n) { loc[n] = gl.getAttribLocation(prog, n); });
-        ['uMvp', 'uTex', 'uLight', 'uAlphaRef', 'uUnlit'].forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
-
-        fallbackTex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
-
-        return true;
-    }
-
-    function loadTexture(url)
-    {
-        var tex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
-
-        var img = new Image();
-        img.onload = function ()
-        {
-            var pot = !(img.width & (img.width - 1)) && !(img.height & (img.height - 1));
-            gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, pot ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            if (pot)
-                gl.generateMipmap(gl.TEXTURE_2D);
-            redraw();
-        };
-        img.crossOrigin = 'anonymous';                    // WebGL rejects cross-origin images without CORS (MODELVIEWER_URL on another host)
-        img.src = url;
-
-        return tex;
-    }
-
-    function freeModel()
-    {
-        if (!model)
-            return;
-
-        model.buffers.forEach(function (b) { gl.deleteBuffer(b); });
-        model.textures.forEach(function (t) { gl.deleteTexture(t); });
-        model = null;
-    }
-
     // character models: explicit geosets for hair/facial groups (0..3), first variant of every other group
     function geosetVisible(id, geosets)
     {
@@ -189,190 +149,432 @@
         return id % 100 == 1;
     }
 
-    function buildModel(disp, mesh)
+    /* one WebGL context per canvas */
+
+    function Viewer(canvas, opts)
     {
-        freeModel();
+        var gl, prog, loc = {}, fallbackTex,
+            model  = null,
+            cam    = { yaw: 0, pitch: 0.15, dist: 10 },
+            drag   = null,
+            frame  = 0,
+            loadId = 0;
 
-        var mkBuf = function (target, data)
+        function initGL()
         {
-            var b = gl.createBuffer();
-            gl.bindBuffer(target, b);
-            gl.bufferData(target, data, gl.STATIC_DRAW);
-            return b;
-        };
+            gl = canvas.getContext('webgl', { alpha: false, antialias: true }) || canvas.getContext('experimental-webgl');
+            if (!gl)
+                return false;
 
-        var m = {
-            buffers: [
-                mkBuf(gl.ARRAY_BUFFER, new Float32Array(mesh.v)),
-                mkBuf(gl.ARRAY_BUFFER, new Float32Array(mesh.n)),
-                mkBuf(gl.ARRAY_BUFFER, new Float32Array(mesh.uv)),
-                mkBuf(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mesh.i))
-            ],
-            textures: [],
-            batches:  []
-        };
-
-        var texByKey = {};
-        var texture = function (key)
-        {
-            if (!key)
-                return fallbackTex;
-
-            if (!texByKey[key])
+            var compile = function (type, src)
             {
-                texByKey[key] = loadTexture(baseUrl() + '/textures2/' + key + '.png');
-                m.textures.push(texByKey[key]);
-            }
+                var s = gl.createShader(type);
+                gl.shaderSource(s, src);
+                gl.compileShader(s);
+                return s;
+            };
 
-            return texByKey[key];
-        };
+            prog = gl.createProgram();
+            gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+            gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+            gl.linkProgram(prog);
+            if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+                return false;
 
-        mesh.b.forEach(function (b)
+            ['aPos', 'aNrm', 'aUv'].forEach(function (n) { loc[n] = gl.getAttribLocation(prog, n); });
+            ['uMvp', 'uTex', 'uLight', 'uAlphaRef', 'uUnlit'].forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
+
+            fallbackTex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
+
+            return true;
+        }
+
+        function loadTexture(url)
         {
-            if (!geosetVisible(b.g, disp.geosets))
+            var tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
+
+            var img = new Image();
+            img.onload = function ()
+            {
+                var pot = !(img.width & (img.width - 1)) && !(img.height & (img.height - 1));
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, pot ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                if (pot)
+                    gl.generateMipmap(gl.TEXTURE_2D);
+                redraw();
+            };
+            img.crossOrigin = 'anonymous';                // WebGL rejects cross-origin images without CORS (MODELVIEWER_URL on another host)
+            img.src = url;
+
+            return tex;
+        }
+
+        function free()
+        {
+            ++loadId;
+            if (!model)
                 return;
 
-            var t = mesh.tex[b.t], key = null;
-            if (t)
-                key = t.type == TEX_HARDCODED ? t.file : (disp.tex[t.type] || null);
-
-            m.batches.push({ start: b.s, count: b.c, blend: b.b, flags: b.f, order: (b.b > BLEND_ALPHAKEY ? 1000 : 0) + b.p * 10 + b.l, tex: texture(key) });
-        });
-
-        m.batches.sort(function (a, b) { return a.order - b.order; });
-
-        var min = mesh.box[0], max = mesh.box[1];
-        m.center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-        m.radius = Math.max(0.1, Math.sqrt(dot(sub(max, min), sub(max, min))) / 2);
-
-        model     = m;
-        cam.yaw   = 0;
-        cam.pitch = 0.15;
-        cam.dist  = m.radius / Math.sin(FOV / 2) * 1.05;
-
-        redraw();
-    }
-
-    function setBlend(mode)
-    {
-        gl.depthMask(mode <= BLEND_ALPHAKEY);
-        if (mode <= BLEND_ALPHAKEY)
-        {
-            gl.disable(gl.BLEND);
-            return;
+            model.buffers.forEach(function (b) { gl.deleteBuffer(b); });
+            model.textures.forEach(function (t) { gl.deleteTexture(t); });
+            model = null;
         }
 
-        gl.enable(gl.BLEND);
-        switch (mode)
+        // upright: item models lie along +x (blade, handle); stand them up so they fill the tall canvas
+        function build(disp, mesh, upright)
         {
-            case BLEND_ALPHA:   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); break;
-            case BLEND_NOALPHA: gl.blendFunc(gl.ONE, gl.ONE);                       break;
-            case BLEND_ADD:     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);                 break;
-            case BLEND_MOD:     gl.blendFunc(gl.DST_COLOR, gl.ZERO);                break;
-            case BLEND_MOD2X:   gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);           break;
-            default:            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            var pos = mesh.v, nrm = mesh.n,
+                bx  = sub(mesh.box[1], mesh.box[0]);
+
+            upright = upright && bx[0] > bx[1] && bx[0] > bx[2];
+            if (upright)
+            {
+                pos = new Float32Array(mesh.v.length);
+                nrm = new Float32Array(mesh.n.length);
+                for (var k = 0; k < pos.length; k += 3)     // rotate about y: x becomes up
+                {
+                    pos[k] = -mesh.v[k + 2]; pos[k + 1] = mesh.v[k + 1]; pos[k + 2] = mesh.v[k];
+                    nrm[k] = -mesh.n[k + 2]; nrm[k + 1] = mesh.n[k + 1]; nrm[k + 2] = mesh.n[k];
+                }
+            }
+
+            var mkBuf = function (target, data)
+            {
+                var b = gl.createBuffer();
+                gl.bindBuffer(target, b);
+                gl.bufferData(target, data, gl.STATIC_DRAW);
+                return b;
+            };
+
+            var m = {
+                buffers: [
+                    mkBuf(gl.ARRAY_BUFFER, new Float32Array(pos)),
+                    mkBuf(gl.ARRAY_BUFFER, new Float32Array(nrm)),
+                    mkBuf(gl.ARRAY_BUFFER, new Float32Array(mesh.uv)),
+                    mkBuf(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mesh.i))
+                ],
+                textures: [],
+                batches:  []
+            };
+
+            var texByKey = {};
+            var texture = function (key)
+            {
+                if (!key)
+                    return fallbackTex;
+
+                if (!texByKey[key])
+                {
+                    texByKey[key] = loadTexture(baseUrl() + '/textures2/' + key + '.png');
+                    m.textures.push(texByKey[key]);
+                }
+
+                return texByKey[key];
+            };
+
+            mesh.b.forEach(function (b)
+            {
+                if (!geosetVisible(b.g, disp.geosets))
+                    return;
+
+                var t = mesh.tex[b.t], key = null;
+                if (t)
+                    key = t.type == TEX_HARDCODED ? t.file : (disp.tex[t.type] || null);
+
+                m.batches.push({ start: b.s, count: b.c, blend: b.b, flags: b.f, order: (b.b > BLEND_ALPHAKEY ? 1000 : 0) + b.p * 10 + b.l, tex: texture(key) });
+            });
+
+            m.batches.sort(function (a, b) { return a.order - b.order; });
+
+            // frame only what is drawn; hidden geosets can stick out far
+            var min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+            m.batches.forEach(function (b)
+            {
+                for (var i = b.start; i < b.start + b.count; i++)
+                    for (var j = 0, v = mesh.i[i] * 3; j < 3; j++)
+                    {
+                        min[j] = Math.min(min[j], pos[v + j]);
+                        max[j] = Math.max(max[j], pos[v + j]);
+                    }
+            });
+            if (!m.batches.length)
+            {
+                m.buffers.forEach(function (b) { gl.deleteBuffer(b); });
+                return;
+            }
+
+            var ext    = sub(max, min),
+                halfW  = Math.max(ext[0], ext[1]) / 2,
+                halfH  = ext[2] / 2,
+                aspect = canvas.width / canvas.height;
+
+            m.center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+            m.radius = Math.max(0.1, Math.sqrt(dot(ext, ext)) / 2);
+
+            model     = m;
+            cam.yaw   = upright ? Math.PI / 2 : 0;     // blades and axe heads face the side
+            cam.pitch = 0.15;
+            cam.dist  = (Math.max(halfH, halfW / aspect) / Math.tan(FOV / 2) + halfW) * (opts.zoom || 1.1);
+
+            redraw();
+        }
+
+        function setBlend(mode)
+        {
+            gl.depthMask(mode <= BLEND_ALPHAKEY);
+            if (mode <= BLEND_ALPHAKEY)
+            {
+                gl.disable(gl.BLEND);
+                return;
+            }
+
+            gl.enable(gl.BLEND);
+            switch (mode)
+            {
+                case BLEND_ALPHA:   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); break;
+                case BLEND_NOALPHA: gl.blendFunc(gl.ONE, gl.ONE);                       break;
+                case BLEND_ADD:     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);                 break;
+                case BLEND_MOD:     gl.blendFunc(gl.DST_COLOR, gl.ZERO);                break;
+                case BLEND_MOD2X:   gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);           break;
+                default:            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            }
+        }
+
+        function draw()
+        {
+            frame = 0;
+
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.clearColor(0.08, 0.08, 0.08, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+            if (!model)
+                return;
+
+            var c   = model.center,
+                cp  = Math.cos(cam.pitch),
+                dir = [cp * Math.cos(cam.yaw), cp * Math.sin(cam.yaw), Math.sin(cam.pitch)],
+                eye = [c[0] + dir[0] * cam.dist, c[1] + dir[1] * cam.dist, c[2] + dir[2] * cam.dist],
+                mvp = mul(perspective(FOV, canvas.width / canvas.height, cam.dist / 100, cam.dist + model.radius * 4), lookAt(eye, c, [0, 0, 1]));
+
+            gl.useProgram(prog);
+            gl.enable(gl.DEPTH_TEST);
+            gl.disable(gl.CULL_FACE);
+            gl.uniformMatrix4fv(loc.uMvp, false, new Float32Array(mvp));
+            gl.uniform3fv(loc.uLight, norm([dir[0] + 0.3, dir[1] - 0.5, dir[2] + 0.8]));
+            gl.uniform1i(loc.uTex, 0);
+
+            [['aPos', 3], ['aNrm', 3], ['aUv', 2]].forEach(function (a, i)
+            {
+                gl.bindBuffer(gl.ARRAY_BUFFER, model.buffers[i]);
+                gl.enableVertexAttribArray(loc[a[0]]);
+                gl.vertexAttribPointer(loc[a[0]], a[1], gl.FLOAT, false, 0, 0);
+            });
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.buffers[3]);
+            gl.activeTexture(gl.TEXTURE0);
+
+            model.batches.forEach(function (b)
+            {
+                setBlend(b.blend);
+                gl.uniform1f(loc.uAlphaRef, b.blend == BLEND_ALPHAKEY ? 0.878 : (b.blend == BLEND_OPAQUE ? -1 : 0.004));
+                gl.uniform1f(loc.uUnlit, b.flags & MAT_UNLIT ? 1 : 0);
+                gl.bindTexture(gl.TEXTURE_2D, b.tex);
+                gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, b.start * 2);
+            });
+
+            gl.depthMask(true);
+        }
+
+        function redraw()
+        {
+            if (gl && !frame)
+                frame = requestAnimationFrame(draw);
+        }
+
+        /* input */
+
+        function pointer(e)
+        {
+            var t = e.touches ? e.touches[0] : e;
+            return [t.clientX, t.clientY];
+        }
+
+        canvas.addEventListener('mousedown', function (e)
+        {
+            drag = pointer(e);
+            e.preventDefault();
+        });
+
+        // one finger drags the model; the page can still scroll with a vertical swipe outside the canvas
+        canvas.addEventListener('touchstart', function (e)
+        {
+            drag = pointer(e);
+        }, { passive: true });
+
+        var onMove = function (e)
+        {
+            if (!drag)
+                return;
+
+            var p = pointer(e);
+            cam.yaw  -= (p[0] - drag[0]) * 0.01;
+            cam.pitch = Math.max(-1.5, Math.min(1.5, cam.pitch + (p[1] - drag[1]) * 0.01));
+            drag = p;
+            redraw();
+            if (e.cancelable)
+                e.preventDefault();
+        };
+
+        window.addEventListener('mousemove', onMove);
+        canvas.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('mouseup',   function () { drag = null; });
+        window.addEventListener('touchend',  function () { drag = null; });
+
+        if (opts.wheel)
+        {
+            canvas.addEventListener('wheel', function (e)
+            {
+                if (!model)
+                    return;
+
+                cam.dist = Math.max(model.radius * 0.3, Math.min(model.radius * 20, cam.dist * (e.deltaY > 0 ? 1.1 : 1 / 1.1)));
+                redraw();
+                e.preventDefault();
+            }, { passive: false });
+        }
+
+        var ok = initGL();
+
+        // resolves true when the model is shown
+        this.load = function (kind, displayId)
+        {
+            free();
+            redraw();
+
+            if (!ok)
+            {
+                opts.message(STR.noWebGL);
+                return Promise.resolve(false);
+            }
+
+            var id = loadId;
+            opts.message(LANG.tooltip_loading);
+
+            return loadModelData(kind, displayId).then(function (data)
+            {
+                if (id != loadId)
+                    return false;
+
+                opts.message();
+                build(data[0], data[1], kind == 'item');
+                if (!model)
+                    opts.message(STR.noModel);
+
+                return !!model;
+            }).catch(function ()
+            {
+                if (id == loadId)
+                    opts.message(STR.noModel);
+                return false;
+            });
+        };
+
+        this.free = free;
+    }
+
+    /* inline viewer below Quick Facts */
+
+    function initInline()
+    {
+        var cfg = window.g_modelViewer3d;
+        if (!cfg || !cfg.displayId || !KINDS[cfg.type])
+            return;
+
+        var qf = $('#infobox-quick-facts');
+        if (!qf.length)
+            return;
+
+        var hidden  = storageGet(),
+            started = false,
+            viewer  = null,
+            toggle  = $('<a/>', { href: 'javascript:;', css: { 'font-size': '11px', 'font-weight': 'normal' } }),
+            th      = $('<th/>', { id: 'infobox-model3d', text: STR.title + ' ' }).append($('<small/>').append('(', toggle, ')')),
+            box     = $('<div/>', { css: { position: 'relative', margin: '0 auto' } }),
+            canvas  = $('<canvas/>', { attr: { width: 1, height: 1 }, css: { display: 'block', cursor: 'move', 'touch-action': 'pan-y' } })[0],
+            msg     = $('<div/>', { css: { position: 'absolute', left: 0, right: 0, top: '45%', 'text-align': 'center', color: '#ccc', 'font-size': '11px' } }),
+            td      = $('<td/>').append($('<div/>', { 'class': 'infobox-spacer' }), box.append(canvas, msg)),
+            rows    = $('<tr/>').append(th).add($('<tr/>').append(td));
+
+        rows.insertAfter(qf.closest('tr').next('tr'));
+
+        var start = function ()
+        {
+            if (started || hidden)
+                return;
+
+            started = true;
+
+            // fixed pixel size: a percentage width would let the canvas widen the infobox table
+            var w = Math.min(td.width() || 200, 300), h = Math.round(w * 1.2), dpr = window.devicePixelRatio || 1;
+            canvas.width        = Math.round(w * dpr);
+            canvas.height       = Math.round(h * dpr);
+            canvas.style.width  = w + 'px';
+            canvas.style.height = h + 'px';
+
+            viewer = new Viewer(canvas, { message: function (t) { msg.text(t || '').toggle(!!t); } });
+            viewer.load(KINDS[cfg.type], cfg.displayId).then(function (shown)
+            {
+                if (!shown)                                 // nothing to show: drop the whole section
+                    rows.remove();
+            });
+        };
+
+        var apply = function ()
+        {
+            toggle.text(hidden ? STR.show : STR.hide);
+            box.toggle(!hidden);
+            if (!hidden)
+                start();
+        };
+
+        toggle.on('click', function ()
+        {
+            hidden = !hidden;
+            storageSet(hidden);
+            apply();
+        });
+
+        // fetch the model files once the section is close to the viewport
+        if (hidden || !('IntersectionObserver' in window))
+            apply();
+        else
+        {
+            toggle.text(STR.hide);
+            var io = new IntersectionObserver(function (entries)
+            {
+                if (entries.some(function (e) { return e.isIntersecting; }))
+                {
+                    io.disconnect();
+                    apply();
+                }
+            }, { rootMargin: '200px' });
+            io.observe(box[0]);
         }
     }
 
-    function draw()
-    {
-        frame = 0;
+    $(document).ready(initInline);
 
-        gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.clearColor(0.08, 0.08, 0.08, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    /* "View in 3D" lightbox */
 
-        if (!model)
-            return;
-
-        var c   = model.center,
-            cp  = Math.cos(cam.pitch),
-            dir = [cp * Math.cos(cam.yaw), cp * Math.sin(cam.yaw), Math.sin(cam.pitch)],
-            eye = [c[0] + dir[0] * cam.dist, c[1] + dir[1] * cam.dist, c[2] + dir[2] * cam.dist],
-            mvp = mul(perspective(FOV, canvas.width / canvas.height, cam.dist / 100, cam.dist + model.radius * 4), lookAt(eye, c, [0, 0, 1]));
-
-        gl.useProgram(prog);
-        gl.enable(gl.DEPTH_TEST);
-        gl.disable(gl.CULL_FACE);
-        gl.uniformMatrix4fv(loc.uMvp, false, new Float32Array(mvp));
-        gl.uniform3fv(loc.uLight, norm([dir[0] + 0.3, dir[1] - 0.5, dir[2] + 0.8]));
-        gl.uniform1i(loc.uTex, 0);
-
-        [['aPos', 3], ['aNrm', 3], ['aUv', 2]].forEach(function (a, i)
-        {
-            gl.bindBuffer(gl.ARRAY_BUFFER, model.buffers[i]);
-            gl.enableVertexAttribArray(loc[a[0]]);
-            gl.vertexAttribPointer(loc[a[0]], a[1], gl.FLOAT, false, 0, 0);
-        });
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.buffers[3]);
-        gl.activeTexture(gl.TEXTURE0);
-
-        model.batches.forEach(function (b)
-        {
-            setBlend(b.blend);
-            gl.uniform1f(loc.uAlphaRef, b.blend == BLEND_ALPHAKEY ? 0.878 : (b.blend == BLEND_OPAQUE ? -1 : 0.004));
-            gl.uniform1f(loc.uUnlit, b.flags & MAT_UNLIT ? 1 : 0);
-            gl.bindTexture(gl.TEXTURE_2D, b.tex);
-            gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, b.start * 2);
-        });
-
-        gl.depthMask(true);
-    }
-
-    function redraw()
-    {
-        if (!frame)
-            frame = requestAnimationFrame(draw);
-    }
-
-    /* input */
-
-    function pointer(e)
-    {
-        var t = e.touches ? e.touches[0] : e;
-        return [t.clientX, t.clientY];
-    }
-
-    function onDown(e)
-    {
-        drag = pointer(e);
-        e.preventDefault();
-    }
-
-    function onMove(e)
-    {
-        if (!drag)
-            return;
-
-        var p = pointer(e);
-        cam.yaw  -= (p[0] - drag[0]) * 0.01;
-        cam.pitch = Math.max(-1.5, Math.min(1.5, cam.pitch + (p[1] - drag[1]) * 0.01));
-        drag = p;
-        redraw();
-        e.preventDefault();
-    }
-
-    function onUp()
-    {
-        drag = null;
-    }
-
-    function onWheel(e)
-    {
-        if (!model)
-            return;
-
-        cam.dist = Math.max(model.radius * 0.3, Math.min(model.radius * 20, cam.dist * (e.deltaY > 0 ? 1.1 : 1 / 1.1)));
-        redraw();
-        e.preventDefault();
-    }
-
-    /* lightbox */
-
-    function message(text)
-    {
-        msgDiv.text(text || '').toggle(!!text);
-    }
+    var lbViewer = null, lbMsg;
 
     function onShow(dest, first, opt)
     {
@@ -383,66 +585,30 @@
             dest = $(dest);
             dest.addClass('modelviewer');
 
-            var screen = $('<div/>', { 'class': 'modelviewer-screen', css: { position: 'relative' } });
-            canvas = $('<canvas/>', { attr: { width: WIDTH, height: HEIGHT }, css: { display: 'block', cursor: 'move', 'touch-action': 'none' } })[0];
-            msgDiv = $('<div/>', { css: { position: 'absolute', left: 0, right: 0, top: '45%', color: '#ccc', 'font-size': '13px' } });
-            screen.append(canvas, msgDiv);
+            var screen = $('<div/>', { 'class': 'modelviewer-screen', css: { position: 'relative' } }),
+                canvas = $('<canvas/>', { attr: { width: 600, height: 400 }, css: { display: 'block', cursor: 'move', 'touch-action': 'none' } })[0];
+
+            lbMsg = $('<div/>', { css: { position: 'absolute', left: 0, right: 0, top: '45%', color: '#ccc', 'font-size': '13px' } });
+            screen.append(canvas, lbMsg);
             dest.append($('<div/>', { css: { 'background-color': '#181818' } }).append(screen));
 
             var close = $('<a/>', { 'class': 'modelviewer-close', href: 'javascript:;', click: Lightbox.hide }).append($('<span/>'));
             dest.append($('<div/>', { css: { 'float': 'right' } }).append(close));
-            dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append('<small>Drag to rotate, scroll to zoom</small>'));
+            dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append($('<small/>', { text: STR.help })));
             dest.append($('<div/>', { 'class': 'clear' }));
 
-            canvas.addEventListener('mousedown',  onDown);
-            canvas.addEventListener('touchstart', onDown, { passive: false });
-            window.addEventListener('mousemove',  onMove);
-            window.addEventListener('touchmove',  onMove, { passive: false });
-            window.addEventListener('mouseup',    onUp);
-            window.addEventListener('touchend',   onUp);
-            canvas.addEventListener('wheel',      onWheel, { passive: false });
-
-            if (!initGL())
-            {
-                gl = null;
-                message('WebGL is not available in this browser.');
-                return;
-            }
+            lbViewer = new Viewer(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
         }
 
-        if (!gl)
-            return;
-
-        var id   = ++loadId,
-            kind = opt.type == 1 ? 'npc' : 'object';
-
-        freeModel();
-        redraw();
-        message(LANG.tooltip_loading);
-
-        getJSON(baseUrl() + '/models/' + kind + '/' + opt.displayId + '.json').then(function (disp)
-        {
-            return getJSON(baseUrl() + '/models/mesh/' + disp.mesh + '.json').then(function (mesh)
-            {
-                if (id != loadId)
-                    return;
-
-                message();
-                buildModel(disp, mesh);
-            });
-        }).catch(function ()
-        {
-            if (id == loadId)
-                message('No 3D model available.');
-        });
+        lbViewer.load(KINDS[opt.type], opt.displayId);
     }
 
     ModelViewer.show = function (opt)
     {
-        // items and item sets need character models with equipment, which the converter does not produce
-        if (!opt || !opt.displayId || (opt.type != 1 && opt.type != 2))
+        // item sets need several items on a character model, which the converter does not produce
+        if (!opt || !opt.displayId || !KINDS[opt.type])
             return;
 
-        Lightbox.show('modelviewer3d', { onShow: onShow, onHide: function () { ++loadId; freeModel(); } }, opt);
+        Lightbox.show('modelviewer3d', { onShow: onShow, onHide: function () { if (lbViewer) lbViewer.free(); } }, opt);
     };
 })();
