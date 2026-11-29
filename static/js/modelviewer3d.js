@@ -794,7 +794,17 @@
             var onDone = function (shown)
             {
                 if (!shown)                                 // nothing to show: drop the whole section
+                {
                     rows.remove();
+
+                    // with MODELVIEWER_URL set the server can't check for the model, and the lightbox would load the same files
+                    var btn = document.getElementById('view3D-button');
+                    if (btn)
+                    {
+                        RedButton.enable(btn, false);
+                        btn.removeAttribute('onclick');
+                    }
+                }
             };
 
             if (KINDS[cfg.type] != 'item')

@@ -125,9 +125,10 @@ Cuando haya creado su cuenta de administrador, habrá terminado.
 
 Las páginas de PNJ, entidades y objetos pueden mostrar su modelo en 3D debajo de Notas rápidas, dibujado en el navegador con WebGL a partir de archivos convertidos desde los datos de su propio cliente. Los visitantes pueden ocultarlo, y "Ver en 3D" abre una vista más grande. Está desactivado por defecto y no hace peticiones a otros sitios.
 
-1. Extraiga también estos directorios de los archivos del cliente en `setup/mpqdata/` (o `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` y `Textures/BakedNpcTextures/`.
-2. Ejecute `php aowow --build=modelviewer`. Convierte los modelos a `static/modelviewer/models/` y sus texturas a `static/modelviewer/textures2/` y tarda un rato, durante el cual el sitio está en modo de mantenimiento. Añada `--force` para convertirlos de nuevo.
-3. Ponga `modelviewer_3d` a `1` con `php aowow --siteconfig`.
+1. Ejecute `php aowow --update` si su instalación es anterior al visor; añade las opciones `modelviewer_3d` y `modelviewer_url`.
+2. Extraiga también estos directorios de los archivos del cliente en `setup/mpqdata/` (o `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` y `Textures/BakedNpcTextures/`.
+3. Ejecute `php aowow --build=modelviewer`. Convierte los modelos a `static/modelviewer/models/` y sus texturas a `static/modelviewer/textures2/` y tarda un rato, durante el cual el sitio está en modo de mantenimiento. Añada `--force` para convertirlos de nuevo.
+4. Ponga `modelviewer_3d` a `1` con `php aowow --siteconfig`.
 
 Las páginas que ya están en caché mantienen su estado anterior hasta que la caché caduca, así que vacíe `cache/template/` (o memcached) después de cambiar `modelviewer_3d` o de volver a ejecutar la conversión.
 

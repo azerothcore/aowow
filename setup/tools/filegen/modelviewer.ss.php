@@ -572,7 +572,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
 
         imagesavealpha($im, true);
-        if (!Util::writeDir(dirname($out)) || !imagepng($im, $out, 6))
+        if (!Util::writeDir(dirname($out)) || !imagepng($im, $out.'.tmp', 6) || !rename($out.'.tmp', $out))
         {
             $this->nWriteErr++;
             return null;
@@ -597,7 +597,8 @@ CLISetup::registerSetup("build", new class extends SetupScript
             return false;
         }
 
-        if (file_put_contents($file, $json) === false)
+        // written aside and renamed, so an interrupted run can't leave a truncated file that later runs skip
+        if (file_put_contents($file.'.tmp', $json) === false || !rename($file.'.tmp', $file))
         {
             $this->nWriteErr++;
             return false;
