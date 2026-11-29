@@ -3136,7 +3136,7 @@ class SpellListFilter extends Filter
         if (!User::isInGroup(U_GROUP_EMPLOYEE) || $crs < 1 || $crs > 32)
             return null;
 
-        if (!($ids = DB::World()->selectCol('SELECT `entry` FROM spell_custom_attr WHERE `attributes` & %i', (1 << ($crs - 1)))))
+        if (!($ids = DB::World()->selectCol('SELECT `spell_id` FROM spell_custom_attr WHERE `attributes` & %i', (1 << ($crs - 1)))))
             return [0];
 
         return ['s.id', $ids];

@@ -217,9 +217,9 @@ class Game
         $quoteSrc = DB::World()->selectAssoc(
            'SELECT    ct.`GroupID` AS ARRAY_KEY, ct.`ID` AS ARRAY_KEY2, ct.`Type` AS "talkType", ct.TextRange AS "range",
                       IFNULL(bct.`LanguageID`, ct.`Language`) AS "lang",
-                      IFNULL(NULLIF(bct.`Text`, ""),  IFNULL(NULLIF(bct.`Text1`, ""),  IFNULL(ct.`Text`, "")))  AS "text_loc0",
+                      IFNULL(NULLIF(bct.`MaleText`, ""),  IFNULL(NULLIF(bct.`FemaleText`, ""),  IFNULL(ct.`Text`, "")))  AS "text_loc0",
                       %if', Lang::getLocale()->value,
-                     'IFNULL(NULLIF(bctl.`Text`, ""), IFNULL(NULLIF(bctl.`Text1`, ""), IFNULL(ctl.`Text`, ""))) AS text_loc%i,', Lang::getLocale()->value,
+                     'IFNULL(NULLIF(bctl.`MaleText`, ""), IFNULL(NULLIF(bctl.`FemaleText`, ""), IFNULL(ctl.`Text`, ""))) AS text_loc%i,', Lang::getLocale()->value,
                      '%end
                       IF(bct.`SoundEntriesID` > 0, bct.`SoundEntriesID`, ct.`Sound`) AS "soundId"
             FROM      creature_text ct

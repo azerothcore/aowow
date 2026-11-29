@@ -874,9 +874,9 @@ class QuestBaseResponse extends TemplateResponse implements ICache
         }
 
         // tab: spawning pool (for the swarm)
-        if ($qp = DB::World()->selectCol('SELECT qpm2.`questId` FROM quest_pool_members qpm1 JOIN quest_pool_members qpm2 ON qpm1.`poolId` = qpm2.`poolId` WHERE qpm1.`questId` = %i', $this->typeId))
+        if ($qp = DB::World()->selectCol('SELECT pq2.`entry` FROM pool_quest pq1 JOIN pool_quest pq2 ON pq1.`pool_entry` = pq2.`pool_entry` WHERE pq1.`entry` = %i', $this->typeId))
         {
-            $max = DB::World()->selectCell('SELECT `numActive` FROM quest_pool_template qpt JOIN quest_pool_members qpm ON qpm.`poolId` = qpt.`poolId` WHERE qpm.`questId` = %i', $this->typeId);
+            $max = DB::World()->selectCell('SELECT pt.`max_limit` FROM pool_template pt JOIN pool_quest pq ON pq.`pool_entry` = pt.`entry` WHERE pq.`entry` = %i', $this->typeId);
             $pooledQuests = new QuestList(array(['id', $qp]));
             if (!$pooledQuests->error)
             {

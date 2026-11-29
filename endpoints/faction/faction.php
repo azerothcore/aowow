@@ -131,7 +131,7 @@ class FactionBaseResponse extends TemplateResponse implements ICache
         $rst = DB::World()->selectRow('SELECT
             CONCAT_WS(" ", faction1, faction2, faction3, faction4) AS faction,
             CONCAT_WS(" ", rate_1,   rate_2,   rate_3,   rate_4)   AS rate,
-            CONCAT_WS(" ", rank_1,   rank_2,   rank_3,   rank_4)   AS rank
+            CONCAT_WS(" ", rank_1,   rank_2,   rank_3,   rank_4)   AS `rank`
             FROM reputation_spillover_template WHERE faction = %i', $this->typeId);
         */
 

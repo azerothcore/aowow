@@ -179,7 +179,7 @@ class CreatureList extends DBTypeList
                 $data[] = $_;
 
         if (count($data) == 1 && ($slotId = array_search($data[0], $totems)))
-            $data = DB::World()->selectCol('SELECT `DisplayId` FROM player_totem_model WHERE `TotemSlot` = %i', $slotId);
+            $data = DB::World()->selectCol('SELECT `ModelID` FROM player_totem_model WHERE `TotemID` = %i', $slotId);
 
         return !$data ? 0 : $data[array_rand($data)];
     }
