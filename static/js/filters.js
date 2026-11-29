@@ -176,6 +176,8 @@ var fi_filters = {
         { id: 91,  name: 'tool',                    type: 'totemcategory' },
         { id: 155, name: 'usableinarenas',          type: 'yn' },
         { id: 156, name: 'usablewhenshapeshifted',  type: 'yn' },
+        { id: 200, name: 'itemvisual',              type: 'itemvisuals-any+none' },  // aowow - custom
+    //  { id: 201, name: 'spellvisual',             type: 'str-small' }, // aowow - custom
 
         { id: 112, name: 'sepcommunity' },
         { id: 130, name: 'hascomments',         type: 'yn' },
@@ -280,6 +282,7 @@ var fi_filters = {
         { id: 29,  name: 'repeatable',              type: 'yn' },
         { id: 30,  name: 'id',                      type: 'num', before: 'name' },
         { id: 44,  name: 'countsforloremaster_stc', type: 'yn' },
+        { id: 47,  name: 'setspvpflag',             type: 'yn' },
         { id: 9,   name: 'objectiveearnrepwith',    type: 'faction-any+none' },
         { id: 33,  name: 'relatedevent',            type: 'event-any+none' },
         { id: 5,   name: 'sharable',                type: 'yn' },
@@ -322,7 +325,10 @@ var fi_filters = {
         { id: 116,  name: 'onGlobalCooldown',       type: 'yn'                             },
         { id: 28,   name: 'casttime',               type: 'num'                            },
         { id: 27,   name: 'channeled',              type: 'yn'                             },
+        { id: 200,  name: 'cooldown',               type: 'num'                            }, // aowow - custom
+        { id: 26,   name: 'gcdcategory_stc',        type: 'str'                            },
         { id: 40,   name: 'damagetype',             type: 'damagetype'                     },
+        { id: 201,  name: 'duration_stc',           type: 'num'                            }, // aowow - custom
         { id: 109,  name: 'effecttype',             type: 'effecttype'                     },
         { id: 29,   name: 'appliesaura',            type: 'effectauranames'                },
         { id: 15,   name: 'icon',                   type: 'str'                            },
@@ -330,21 +336,27 @@ var fi_filters = {
         { id: 20,   name: 'hasreagents',            type: 'yn'                             },
         { id: 14,   name: 'id',                     type: 'num',            before: 'name' },
         { id: 12,   name: 'lastrank',               type: 'yn'                             },
-     // { id: 22,   name: 'proficiencytype',        type: 'proficiencytype'                }, // aowow - not used, pointless in wotlk
+     // { id: 121,  name: 'inMyFavorites_stc',      type: 'yn'                             },
+        { id: 117,  name: 'maximumRange_stc',       type: 'num'                            },
+        { id: 118,  name: 'minimumRange_stc',       type: 'num'                            },
+        { id: 120,  name: 'modifiesSpell_filter',   type: 'str'                            },
+        { id: 22,   name: 'proficiencytype',        type: 'proficiencytype'                },
         { id: 13,   name: 'rankno',                 type: 'num'                            },
         { id: 3,    name: 'requiresnearbyobject',   type: 'yn'                             },
         { id: 5,    name: 'requiresprofspec',       type: 'yn'                             },
         { id: 114,  name: 'requiresfaction',        type: 'side'                           },
         { id: 1,    name: 'manaenergyragecost',     type: 'num'                            },
         { id: 45,   name: 'resourcetype',           type: 'resourcetype'                   },
+        { id: 129,  name: 'givesResourceType_stc',  type: 'resourcetype'                   },
         { id: 25,   name: 'rewardsskillups',        type: 'yn'                             },
-     // { id: 110,  name: 'scalingap',              type: 'yn'                             }, // aowow - too complex for now
+     // { id: 110,  name: 'scalingap',              type: 'yn'                             },
         { id: 19,   name: 'scaling',                type: 'yn'                             },
-     // { id: 111,  name: 'scalingsp',              type: 'yn'                             }, // aowow - too complex for now
+     // { id: 111,  name: 'scalingsp',              type: 'yn'                             },
         { id: 9,    name: 'source',                 type: 'spellsource'                    },
         { id: 4,    name: 'trainingcost',           type: 'num'                            },
+        { id: 43,   name: 'usableinbgs',            type: 'yn'                             },
         { id: 44,   name: 'usableinarenas',         type: 'yn'                             },
-     // { id: 31,   name: 'usablewhenshapeshifted', type: 'yn'                             }, // aowow - not used, pointless in wotlk
+        { id: 31,   name: 'usablewhenshapeshifted', type: 'yn'                             },
 
         { id: 9999, name: 'sepattributes' },
         { id: 69,   name: 'harmful',                    type: 'yn' },
@@ -371,7 +383,7 @@ var fi_filters = {
         { id: 68,   name: 'usablestealthed',            type: 'yn' },
         { id: 81,   name: 'doesntengagetarget',         type: 'yn' },
         { id: 77,   name: 'doesntreqshapeshift',        type: 'yn' },
-     // { id: 46,   name: 'disregardimmunity',          type: 'yn' }, // aowow - unsure what to make of it
+        { id: 46,   name: 'disregardimmunity',          type: 'yn' },
         { id: 47,   name: 'disregardschoolimmunity',    type: 'yn' },
         { id: 78,   name: 'foodbuff',                   type: 'yn' },
         { id: 71,   name: 'nothreat',                   type: 'yn' },
@@ -394,9 +406,10 @@ var fi_filters = {
         { id: 58,   name: 'damagedependsonlevel',       type: 'yn' },
         { id: 39,   name: 'spellstealable',             type: 'yn' },
         { id: 63,   name: 'delayedrecoverystarttime',   type: 'yn' },
+        { id: 86,   name: 'onlyaffectsingletarget',     type: 'yn' },
         { id: 87,   name: 'startstickingatapplication', type: 'yn' },
         { id: 59,   name: 'stopsautoattack',            type: 'yn' },
-     // { id: 76,   name: 'targetownitem',              type: 'yn' }, // aowow - e.g. DK weapon enchantments ... this flag for this has to be somewhere....
+        { id: 76,   name: 'targetownitem',              type: 'yn' },
         { id: 70,   name: 'targetnotincombat',          type: 'yn' },
         { id: 93,   name: 'totemspell',                 type: 'yn' },
         { id: 42,   name: 'usablewhenstunned',          type: 'yn' },
@@ -409,20 +422,20 @@ var fi_filters = {
         { id: 8,    name: 'hasscreenshots', type: 'yn' },
         { id: 17,   name: 'hasvideos',      type: 'yn' },
 
-        { id: 9999, name: 'sepstaffonly',                staffonly: true },
-        { id: 96,   name: 'flags1',       type: 'flags', staffonly: true },
-        { id: 97,   name: 'flags2',       type: 'flags', staffonly: true },
-        { id: 98,   name: 'flags3',       type: 'flags', staffonly: true },
-        { id: 99,   name: 'flags4',       type: 'flags', staffonly: true },
-        { id: 100,  name: 'flags5',       type: 'flags', staffonly: true },
-        { id: 101,  name: 'flags6',       type: 'flags', staffonly: true },
-        { id: 102,  name: 'flags7',       type: 'flags', staffonly: true },
-        { id: 103,  name: 'flags8',       type: 'flags', staffonly: true },
-        { id: 104,  name: 'flags9',       type: 'flags', staffonly: true },
-        { id: 105,  name: 'flags10',      type: 'flags', staffonly: true },
-        { id: 106,  name: 'flags11',      type: 'flags', staffonly: true },
-        { id: 107,  name: 'flags12',      type: 'flags', staffonly: true },
-        { id: 108,  name: 'flags13',      type: 'flags', staffonly: true }
+        { id: 9999, name: 'sepstaffonly',                        staffonly: true }, // aowow - type renamed as 335a only has 8(+1) flag fields
+        { id: 96,   name: 'flags1',       type: 'spell_flags1',  staffonly: true },
+        { id: 97,   name: 'flags2',       type: 'spell_flags2',  staffonly: true },
+        { id: 98,   name: 'flags3',       type: 'spell_flags3',  staffonly: true },
+        { id: 99,   name: 'flags4',       type: 'spell_flags4',  staffonly: true },
+        { id: 100,  name: 'flags5',       type: 'spell_flags5',  staffonly: true },
+        { id: 101,  name: 'flags6',       type: 'spell_flags6',  staffonly: true },
+        { id: 102,  name: 'flags7',       type: 'spell_flags7',  staffonly: true },
+        { id: 103,  name: 'flags8',       type: 'spell_flags8',  staffonly: true },
+        { id: 104,  name: 'flags9',       type: 'spell_flagsCu', staffonly: true },
+     // { id: 105,  name: 'flags10',      type: 'flags',         staffonly: true },
+        { id: 106,  name: 'flags11',      type: 'flags',         staffonly: true },
+        { id: 107,  name: 'flags12',      type: 'flags',         staffonly: true },
+        { id: 108,  name: 'flags13',      type: 'flags',         staffonly: true }
     ],
 
     achievements: [
@@ -453,7 +466,10 @@ var fi_filters = {
         { id: 2,   name: 'gearscore',               type: 'num' },
         { id: 3,   name: 'achievementpoints',       type: 'num' },
         { id: 21,  name: 'wearingitem',             type: 'str-small' },
+        { id: 22,  name: 'wearingpermenchant',      type: 'str-small' },
         { id: 23,  name: 'completedachievement',    type: 'str-small' },
+        { id: 80,  name: 'ownsmount',               type: 'str-small' },
+        { id: 81,  name: 'ownspet',                 type: 'str-small' },
 
         { id: 24,  name: 'sepprofession' },
         { id: 25,  name: 'alchemy',             type: 'num' },
@@ -513,6 +529,7 @@ var fi_filters = {
         { id: 3,   name: 'requiresprof',        type: 'profession' },
         { id: 4,   name: 'reqskillrank',        type: 'num' },
         { id: 5,   name: 'hascondition',        type: 'yn' },
+        { id: 200, name: 'itemvisual',          type: 'itemvisuals-any+none' },  // aowow - custom
 
         { id: 19,  name: 'sepbasestats' },
         { id: 21,  name: 'agi',                 type: 'num' },
@@ -583,8 +600,9 @@ var fi_filters = {
     ],
 
     areatrigger: [
-        { id: 1, name: 'sepgeneral'             },
-        { id: 2, name: 'id',        type: 'num' }
+        { id: 1, name: 'sepgeneral'              },
+        { id: 2, name: 'id',        type: 'num'  },
+        { id: 3, name: 'foundin',   type: 'zone' }
     ]
 
     // end aowow custom
@@ -599,14 +617,14 @@ function fi_toggle() {
         // Set focus on first textbox
         d.firstChild.nodeValue = LANG.fihide;
         c = (c.parentNode.tagName == 'FORM' ? c.parentNode : $WH.gE(c, 'form')[0]);
-        c = c.elements.na ? c.elements.na: c.elements.ti;
+        c = c.elements.na ? c.elements.na : c.elements.ti;
         c.focus();
         c.select();
     }
     else {
         d.firstChild.nodeValue = LANG.fishow;
     }
-    d.className = 'disclosure-' + (b ? 'on': 'off');
+    d.className = 'disclosure-' + (b ? 'on' : 'off');
 
     return false;
 }
@@ -707,11 +725,11 @@ function fi_reset(_this) {
     fi_resetCriterion($WH.ge('fi_criteria'));
     fi_resetCriterion($WH.ge('fi_weight'));
 
-    // custom start (originally a click on reset would reload the page with empty filters)
+    // aowow - custom start (originally a click on reset would reload the page with empty filters)
     var bc = PageTemplate.get('breadcrumb');
     if (typeof bc[1] !== 'undefined')
         Menu.modifyUrl(Menu.findItem(mn_database, [bc[1]]), {}, {});
-    // custom end
+    // aowow - custom end
 
     var _ = $WH.ge('sdkgnsdkn436');
     if (_) {
@@ -1086,15 +1104,20 @@ function fi_setCriteria(cr, crs, crv) {
 
     var
         i,
-        c = _.childNodes[0].childNodes[0];
+        c = _.childNodes[0].childNodes[0],
+        s;
 
     _ = c.getElementsByTagName('option');
     for (i = 0; i < _.length; ++i) {
         if (_[i].value == cr[0]) {
             _[i].selected = true;
 
-            if (fi_Lookup(cr[0])) {
-                g_trackEvent('Filters', fi_type, fi_Lookup(cr[0]).name);
+            if (s = fi_Lookup(cr[0])) {
+                $WH.Track.nonInteractiveEvent({
+                    category: "Filters",
+                    action: fi_type,                        // vars.page,
+                    label: s.name
+                });
             }
 
             break;
@@ -1106,8 +1129,12 @@ function fi_setCriteria(cr, crs, crv) {
     for (i = 1; i < cr.length && i < 5; ++i) {
         fi_criterionChange(fi_addCriterion(a, cr[i]), crs[i], crv[i]);
 
-        if (fi_Lookup(cr[i])) {
-            g_trackEvent('Filters', fi_type, fi_Lookup(cr[i]).name);
+        if (s = fi_Lookup(cr[i])) {
+            $WH.Track.nonInteractiveEvent({
+                category: "Filters",
+                action: fi_type,                            // vars.page,
+                label: s.name
+            });
         }
     }
 }

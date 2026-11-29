@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -11,23 +13,23 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 {
     use TrCustomData;                                       // import custom data from DB
 
-    protected $info = array(
+    protected array $info = array(
         'items' => [[], CLISetup::ARGV_PARAM, 'Compiles data for type: Item from dbc and world db.']
     );
 
-    protected $dbcSourceFiles     = ['gemproperties', 'itemdisplayinfo', 'spell', 'glyphproperties', 'durabilityquality', 'durabilitycosts'];
-    protected $worldDependency    = ['item_template', 'item_template_locale', 'spell_group', 'game_event'];
-    protected $setupAfter         = [['icons'], []];
+    protected array $dbcSourceFiles  = ['gemproperties', 'itemdisplayinfo', 'spell', 'glyphproperties', 'durabilityquality', 'durabilitycosts'];
+    protected array $worldDependency = ['item_template', 'item_template_locale', 'spell_group', 'game_event'];
+    protected array $setupAfter      = [['icons', 'spell', 'spellvariables'], []];
 
-    private $skill2cat = array(
-        SKILL_INSCRIPTION  => 11,
-        SKILL_FISHING      =>  9,
-        SKILL_MINING       => 12,
-        SKILL_COOKING      =>  5,
-        SKILL_ALCHEMY      =>  6
+    private const array SKILL_CATG = array(
+        SKILL_INSCRIPTION => 11,
+        SKILL_FISHING     =>  9,
+        SKILL_MINING      => 12,
+        SKILL_COOKING     =>  5,
+        SKILL_ALCHEMY     =>  6
     );
 
-    public function generate(array $ids = []) : bool
+    public function generate() : bool
     {
         $baseQuery =
            'SELECT    it.entry,
@@ -39,12 +41,14 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       0 AS iconId,
                       displayid,
                       0 AS spellVisualId,
+                      0 AS itemVisualId,
                       Quality,
                       Flags,                  FlagsExtra,
                       BuyCount,               BuyPrice,               SellPrice,
                       0 AS repairPrice,
                       InventoryType AS slot,  InventoryType AS slotBak,
-                      AllowableClass,         AllowableRace,
+                      IF((`AllowableClass` & 1535) = 1535, 0, `AllowableClass` & 1535) AS "requiredClass",
+                      IF((`AllowableRace`  & 1791) = 1791, 0, `AllowableRace`  & 1791) AS "requiredRace",
                       ItemLevel,
                       RequiredLevel,
                       RequiredSkill,          RequiredSkillRank,
@@ -124,89 +128,107 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             LEFT JOIN item_template_locale itl8 ON it.entry = itl8.ID AND itl8.locale = "ruRU"
             LEFT JOIN spell_group sg ON sg.spell_id = it.spellid_1 AND it.class = 0 AND it.subclass = 2 AND sg.id IN (1, 2)
             LEFT JOIN game_event ge ON ge.holiday = it.HolidayId AND it.HolidayId > 0
-          { WHERE     it.entry IN (?a) }
-            LIMIT     ?d, ?d';
+            LIMIT     %i, %i';
+
+        DB::Aowow()->qry('TRUNCATE ::items');
 
         $i = 0;
-        DB::Aowow()->query('TRUNCATE ?_items');
-        while ($items = DB::World()->select($baseQuery, $ids ?: DBSIMPLE_SKIP, CLISetup::SQL_BATCH * $i, CLISetup::SQL_BATCH))
+        while ($items = DB::World()->selectAssoc($baseQuery, CLISetup::SQL_BATCH * $i, CLISetup::SQL_BATCH))
         {
-            CLI::write(' * batch #' . ++$i . ' (' . count($items) . ')', CLI::LOG_BLANK, true, true);
+            CLI::write(' * batch #' . ++$i . ' (' . count($items) . ')', tmpRow: true);
 
             foreach ($items as $item)
-                DB::Aowow()->query('INSERT INTO ?_items VALUES (?a)', array_values($item));
+                DB::Aowow()->qry('INSERT INTO ::items VALUES %l', $item);
         }
 
-        // merge with gemProperties
-        DB::Aowow()->query('UPDATE ?_items i, dbc_gemproperties gp SET i.gemEnchantmentId = gp.enchantmentId, i.gemColorMask = gp.colorMask WHERE i.gemColorMask = gp.id');
+        CLI::write('[items] - applying misc data & fixes');
 
-        // get modelString
-        DB::Aowow()->query('UPDATE ?_items i, dbc_itemdisplayinfo idi SET i.model = IF(idi.leftModelName = "", idi.rightModelName, idi.leftModelName) WHERE i.displayId = idi.id');
+        // merge with gemProperties
+        DB::Aowow()->qry('UPDATE ::items i, dbc_gemproperties gp SET i.gemEnchantmentId = gp.enchantmentId, i.gemColorMask = gp.colorMask WHERE i.gemColorMask = gp.id');
+
+        // merge itemdisplayinfo info
+        DB::Aowow()->qry(
+           'UPDATE ::items i, dbc_itemdisplayinfo idi
+            SET    i.`model` = IF(idi.`leftModelName` = "", idi.`rightModelName`, idi.`leftModelName`),
+                   i.`spellVisualId` = GREATEST(IFNULL(idi.`spellVisualId`, 0), 0),
+                   i.`itemVisualId`  = GREATEST(IFNULL(idi.`itemVisualId`,  0), 0)
+            WHERE  i.`displayId` = idi.`id`'
+        );
 
         // get iconId
-        DB::Aowow()->query('UPDATE ?_items i, dbc_itemdisplayinfo idi, ?_icons ic SET i.iconId = ic.id WHERE i.displayId = idi.id AND LOWER(idi.inventoryIcon1) = ic.name');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_itemdisplayinfo idi, ::icons ic SET i.iconId = ic.id WHERE i.displayId = idi.id AND LOWER(idi.inventoryIcon1) = ic.name_source');
 
         // unify slots:  Robes => Chest; Ranged (right) => Ranged
-        DB::Aowow()->query('UPDATE ?_items SET slot = ?d WHERE slotbak = ?d', INVTYPE_RANGED, INVTYPE_RANGEDRIGHT);
-        DB::Aowow()->query('UPDATE ?_items SET slot = ?d WHERE slotbak = ?d', INVTYPE_CHEST, INVTYPE_ROBE);
+        DB::Aowow()->qry('UPDATE ::items SET `slot` = %i WHERE `slotbak` = %i', INVTYPE_RANGED, INVTYPE_RANGEDRIGHT);
+        DB::Aowow()->qry('UPDATE ::items SET `slot` = %i WHERE `slotbak` = %i', INVTYPE_CHEST, INVTYPE_ROBE);
+
+        // recategorize misc equipables as armor (offhand meat)
+        DB::Aowow()->qry(
+           'UPDATE ::items SET `class` = %i, `subclass` = %i WHERE `slotbak` <> %i AND `class` NOT IN (%i)',
+            ITEM_CLASS_ARMOR, ITEM_SUBCLASS_MISC_ARMOR, INVTYPE_NON_EQUIP, [ITEM_CLASS_ARMOR, ITEM_CLASS_WEAPON, ITEM_CLASS_CONSUMABLE, ITEM_CLASS_CONTAINER, ITEM_CLASS_AMMUNITION, ITEM_CLASS_QUIVER]
+        );
 
         // custom sub-classes
-        DB::Aowow()->query(
-           'UPDATE ?_items SET subclass = IF(
-                slotbak = 4, -8, IF(                                  -- shirt
-                    slotbak = 19, -7, IF(                             -- tabard
-                        slotbak = 16, -6, IF(                         -- cloak
-                            slotbak = 23, -5, IF(                     -- held in offhand
-                                slotbak = 12, -4, IF(                 -- trinket
-                                    slotbak = 2, -3, IF(              -- amulet
-                                        slotbak = 11, -2, subClassBak -- ring
-            ))))))) WHERE class = 4'
+        DB::Aowow()->qry(
+           'UPDATE ::items SET `subclass` = CASE
+                WHEN `slotbak` =  4 THEN -8                 -- shirt
+                WHEN `slotbak` = 19 THEN -7                 -- tabard
+                WHEN `slotbak` = 16 THEN -6                 -- cloak
+                WHEN `slotbak` = 23 THEN -5                 -- held in offhand
+                WHEN `slotbak` = 12 THEN -4                 -- trinket
+                WHEN `slotbak` =  2 THEN -3                 -- amulet
+                WHEN `slotbak` = 11 THEN -2                 -- ring
+                ELSE `subClassBak`
+            END WHERE `class` = 4'
         );
 
         // move alchemist stones to trinkets (Armor)
-        DB::Aowow()->query('UPDATE ?_items SET class = 4, subClass = -4 WHERE classBak = 7 AND subClassBak = 11 AND slotBak = ?d', INVTYPE_TRINKET);
+        DB::Aowow()->qry('UPDATE ::items SET class = 4, subClass = -4 WHERE classBak = 7 AND subClassBak = 11 AND slotBak = %i', INVTYPE_TRINKET);
 
         // mark keys as key (if not quest items)
-        DB::Aowow()->query('UPDATE ?_items SET class = 13, subClass = 0 WHERE classBak IN (0, 15) AND bagFamily & 0x100');
+        DB::Aowow()->qry('UPDATE ::items SET class = 13, subClass = 0 WHERE classBak IN (0, 15) AND bagFamily & %i', BAG_FAMILY_MASK_KEYS);
 
         // set subSubClass for Glyphs (major/minor)
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s, dbc_glyphproperties gp SET i.subSubClass = IF(gp.typeFlags & 0x1, 2, 1) WHERE i.spellId1 = s.id AND s.effect1MiscValue = gp.id AND i.classBak = 16');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s, dbc_glyphproperties gp SET i.subSubClass = IF(gp.typeFlags & 0x1, 2, 1) WHERE i.spellId1 = s.id AND s.effect1MiscValue = gp.id AND i.classBak = 16');
 
         // filter misc(class:15) junk(subclass:0) to appropriate categories
 
         // assign pets and mounts to category
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET subClass = IF(effect1AuraId <> 78, 2, IF(effect2AuraId = 207 OR effect3AuraId = 207 OR (s.id <> 65917 AND effect2AuraId = 4 AND effect3Id = 77), -7, 5)) WHERE s.id = spellId2 AND class = 15 AND spellId1 IN (?a)', LEARN_SPELLS);
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET subClass = IF(effect1AuraId <> 78, 2, IF(effect2AuraId = 207 OR effect3AuraId = 207 OR (s.id <> 65917 AND effect2AuraId = 4 AND effect3Id = 77), -7, 5)) WHERE s.id = spellId2 AND class = 15 AND spellId1 IN %in', LEARN_SPELLS);
 
         // more corner cases (mounts that are not actualy learned)
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET i.subClass = -7 WHERE (effect1Id = 64 OR (effect1AuraId = 78 AND effect2AuraId = 4 AND effect3Id = 77) OR effect1AuraId = 207 OR effect2AuraId = 207 OR effect3AuraId = 207) AND s.id = i.spellId1 AND i.class = 15 AND i.subClass = 5');
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET i.subClass =  5 WHERE s.effect1AuraId = 78 AND s.id = i.spellId1 AND i.class = 15 AND i.subClass = 0');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET i.subClass = -7 WHERE (effect1Id = 64 OR (effect1AuraId = 78 AND effect2AuraId = 4 AND effect3Id = 77) OR effect1AuraId = 207 OR effect2AuraId = 207 OR effect3AuraId = 207) AND s.id = i.spellId1 AND i.class = 15 AND i.subClass = 5');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET i.subClass =  5 WHERE s.effect1AuraId = 78 AND s.id = i.spellId1 AND i.class = 15 AND i.subClass = 0');
 
         // move some permanent enchantments to own category
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET i.class = 0, i.subClass = 6 WHERE s.effect1Id = 53 AND s.id = i.spellId1 AND i.class = 15');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET i.class = 0, i.subClass = 6 WHERE s.effect1Id = 53 AND s.id = i.spellId1 AND i.class = 15');
 
         // move temporary enchantments to own category
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET i.subClass = -3 WHERE s.effect1Id = 54 AND s.id = i.spellId1 AND i.class = 0 AND i.subClassBak = 8');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET i.subClass = -3 WHERE s.effect1Id = 54 AND s.id = i.spellId1 AND i.class = 0 AND i.subClassBak = 8');
+
+        // move reagents (5/0) to misc > reagents (15/1) (only Ankhs)
+        DB::Aowow()->qry('UPDATE ::items SET class = 15, subClass = 1 WHERE classBak = 5 AND subClassBak = 0');
 
         // move armor tokens to own category
-        DB::Aowow()->query('UPDATE ?_items SET subClass = -2 WHERE quality = 4 AND class = 15 AND subClassBak = 0 AND requiredClass AND (requiredClass & 0x5FF) <> 0x5FF');
+        DB::Aowow()->qry('UPDATE ::items SET subClass = -2 WHERE quality = 4 AND class = 15 AND subClassBak = 0 AND requiredClass > 0');
 
         // move some junk to holiday if it requires one
-        DB::Aowow()->query('UPDATE ?_items SET subClass = 3 WHERE classBak = 15 AND subClassBak = 0 AND eventId <> 0');
+        DB::Aowow()->qry('UPDATE ::items SET subClass = 3 WHERE classBak = 15 AND subClassBak = 0 AND eventId <> 0');
 
         // move misc items that start quests to class: quest (except Sayges scrolls for consistency)
-        DB::Aowow()->query('UPDATE ?_items SET class = 12 WHERE classBak = 15 AND startQuest <> 0 AND name_loc0 NOT LIKE "sayge\'s fortune%"');
+        DB::Aowow()->qry('UPDATE ::items SET class = 12 WHERE classBak = 15 AND startQuest <> 0 AND name_loc0 NOT LIKE "sayge\'s fortune%"');
 
         // move perm. enchantments into appropriate cat/subcat
-        DB::Aowow()->query('UPDATE ?_items i, dbc_spell s SET i.class = 0, i.subClass = 6 WHERE s.id = i.spellId1 AND s.effect1Id = 53 AND i.classBak = 12');
+        DB::Aowow()->qry('UPDATE ::items i, dbc_spell s SET i.class = 0, i.subClass = 6 WHERE s.id = i.spellId1 AND s.effect1Id = 53 AND i.classBak = 12');
 
         // move some generic recipes into appropriate sub-categories
-        foreach ($this->skill2cat as $skill => $cat)
-            DB::Aowow()->query('UPDATE ?_items SET subClass = ?d WHERE classBak = 9 AND subClassBak = 0 AND requiredSkill = ?d', $cat, $skill);
+        foreach (self::SKILL_CATG as $skill => $cat)
+            DB::Aowow()->qry('UPDATE ::items SET subClass = %i WHERE classBak = 9 AND subClassBak = 0 AND requiredSkill = %i', $cat, $skill);
 
         // assign slot from onUse spell to item (todo (med): handle multi slot enchantments (like armor kits))
-        DB::Aowow()->query(
-            'UPDATE ?_items i
-             JOIN   (SELECT `id`, LOG(2, `equippedItemInventoryTypeMask` & ~?d) AS `mask`
+        DB::Aowow()->qry(
+            'UPDATE ::items i
+             JOIN   (SELECT `id`, LOG(2, `equippedItemInventoryTypeMask` & ~%i) AS `mask`
                      FROM dbc_spell
                      WHERE `equippedItemInventoryTypeMask` > 0
                      HAVING CAST(`mask` AS UNSIGNED) = CAST(`mask` AS FLOAT)) s
@@ -217,8 +239,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
          );
 
         // calculate durabilityCosts
-        DB::Aowow()->query(
-           'UPDATE ?_items i
+        DB::Aowow()->qry(
+           'UPDATE ::items i
             JOIN   dbc_durabilityquality dq ON dq.id = ((i.quality + 1) * 2)
             JOIN   dbc_durabilitycosts   dc ON dc.id = i.itemLevel
             SET    i.repairPrice = (durability * dq.mod * IF(i.classBak = 2,
@@ -236,9 +258,9 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         );
 
         // hide some nonsense
-        DB::Aowow()->query(
-           'UPDATE ?_items
-            SET    `cuFlags` = `cuFlags` | ?d
+        DB::Aowow()->qry(
+           'UPDATE ::items
+            SET    `cuFlags` = `cuFlags` | %i
             WHERE  `name_loc0` LIKE "Monster - %"  OR  `name_loc0` LIKE "Creature - %" OR
                    `name_loc0` LIKE "%[PH]%"       OR  `name_loc0` LIKE "% PH %"       OR
                    `name_loc0` LIKE "%(new)%"      OR  `name_loc0` LIKE "%(old)%"      OR
@@ -255,7 +277,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             [[INVTYPE_RANGED, INVTYPE_RANGEDRIGHT], [2, 3, 16, 18, 14, 19]]
         );
         foreach ($checks as [$slots, $subclasses])
-            DB::Aowow()->query('UPDATE ?_items SET `cuFlags` = `cuFlags` | ?d WHERE `class`= ?d AND `slotBak` IN (?a) AND `subClass` NOT IN (?a)', CUSTOM_EXCLUDE_FOR_LISTVIEW, ITEM_CLASS_WEAPON, $slots, $subclasses);
+            DB::Aowow()->qry('UPDATE ::items SET `cuFlags` = `cuFlags` | %i WHERE `class`= %i AND `slotBak` IN %in AND `subClass` NOT IN %in', CUSTOM_EXCLUDE_FOR_LISTVIEW, ITEM_CLASS_WEAPON, $slots, $subclasses);
+
 
         $this->reapplyCCFlags('items', Type::ITEM);
 

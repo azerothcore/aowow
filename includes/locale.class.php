@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -19,14 +21,14 @@ enum Locale : int
     case PT = 10;                                           // ptPT, ptBR   x       ?
     case IT = 11;                                           // itIT         x   x   x
 
-    private const MASK_ALL = 0b000101011101;                // technically supported locales
+    private const int MASK_ALL = 0b000101011101;            // technically supported locales
 
     public function domain() : string                       // our subdomain / locale in web context
     {
         return match ($this)
         {
             self::EN => 'en',
-            self::KR => 'kt',
+            self::KR => 'ko',
             self::FR => 'fr',
             self::DE => 'de',
             self::CN => 'cn',
@@ -101,19 +103,24 @@ enum Locale : int
     {
         return match ($this)
         {
-            self::EN => ['en', 'en-au', 'en-bz', 'en-ca', 'en-ie', 'en-jm', 'en-nz', 'en-ph', 'en-za', 'en-tt', 'en-gb', 'en-us', 'en-zw'],
-            self::KR => ['ko', 'ko-kp', 'ko-kr'],
-            self::FR => ['fr', 'fr-be', 'fr-ca', 'fr-fr', 'fr-lu', 'fr-mc', 'fr-ch'],
-            self::DE => ['de', 'de-at', 'de-de', 'de-li', 'de-lu', 'de-ch'],
-            self::CN => ['zh', 'zh-hk', 'zh-cn', 'zh-sg'],
-            self::TW => ['tw', 'zh-tw'],
-            self::ES => ['es', 'es-ar', 'es-bo', 'es-cl', 'es-co', 'es-cr', 'es-do', 'es-ec', 'es-sv', 'es-gt', 'es-hn', 'es-ni', 'es-pa', 'es-py', 'es-pe', 'es-pr', 'es-es', 'es-uy', 'es-ve'],
-            self::MX => ['mx', 'es-mx'],
-            self::RU => ['ru', 'ru-mo'],
-            self::JP => ['ja'],
-            self::PT => ['pt', 'pt-br'],
-            self::IT => ['it', 'it-ch']
+            self::EN => ['en-gb', 'en-au', 'en-bz', 'en-ca', 'en-ie', 'en-jm', 'en-nz', 'en-ph', 'en-za', 'en-tt', 'en-us', 'en-zw', 'en'],
+            self::KR => ['ko-kr', 'ko-kp', 'ko'],
+            self::FR => ['fr-fr', 'fr-be', 'fr-ca', 'fr-lu', 'fr-mc', 'fr-ch', 'fr'],
+            self::DE => ['de-de', 'de-at', 'de-li', 'de-lu', 'de-ch', 'de'],
+            self::CN => ['zh-cn', 'zh-hk', 'zh-sg', 'zh'],
+            self::TW => ['zh-tw', 'tw'],
+            self::ES => ['es-es', 'es-ar', 'es-bo', 'es-cl', 'es-co', 'es-cr', 'es-do', 'es-ec', 'es-sv', 'es-gt', 'es-hn', 'es-ni', 'es-pa', 'es-py', 'es-pe', 'es-pr', 'es-uy', 'es-ve', 'es'],
+            self::MX => ['es-mx', 'mx'],
+            self::RU => ['ru-ru', 'ru-mo', 'ru'],
+            self::JP => ['ja-jp', 'ja'],
+            self::PT => ['pt-br', 'pt'],
+            self::IT => ['it-ch', 'it']
         };
+    }
+
+    public function hreflang(string $dash = '_') : string
+    {
+        return substr($this->httpCode()[0], 0, 2) . $dash . strtoupper(substr($this->httpCode()[0], -2));
     }
 
     public function isLogographic() : bool
@@ -140,24 +147,23 @@ enum Locale : int
         return null;
     }
 
-    public static function tryFromHttpAcceptLanguage(string $httpAccept) : ?self
+    public static function tryFromHttpAcceptLanguage() : ?self
     {
-        if (!$httpAccept)
+        if (!($httpAccept = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''))
             return null;
 
         $available = [];
 
         // e.g.: de,de-DE;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6
-        foreach (explode(',', $_SERVER['HTTP_ACCEPT_LANGUAGE']) as $loc)
+        foreach (explode(',', $httpAccept) as $loc)
             if (preg_match('/([a-z\-]+)(?:\s*;\s*q\s*=\s*([\.\d]+))?/ui', $loc, $m, PREG_UNMATCHED_AS_NULL))
                 $available[Util::lower($m[1])] = floatVal($m[2] ?? 1); // no quality set: assume 100%
 
         arsort($available, SORT_NUMERIC);                   // highest quality on top
 
-        foreach ($available as $code => $_)
-            foreach (self::cases() as $l)
-                if ($l->validate() && in_array($code, $l->httpCode()))
-                    return $l;
+        foreach (self::cases() as $l)
+            if ($l->validate() && array_intersect($available, $l->httpCode()))
+                return $l;
 
         return null;
     }
@@ -169,40 +175,8 @@ enum Locale : int
                 return $l;
 
         // wow, you really fucked up your config mate!
-        trigger_error('Locale::getFallback - there are no valid locales', E_USER_ERROR);
+        trigger_error('Locale::getFallback - there are no valid locales', E_USER_WARNING);
         return self::EN;
-    }
-}
-
-
-/* The shape of things to come */
-class LocString
-{
-    private WeakMap $store;
-
-    public function __construct(array $data, string $key = 'name', ?callable $callback = null)
-    {
-        $this->store = new WeakMap();
-
-        $callback ??= fn($x) => $x;
-
-        if (!array_filter($data, fn($v, $k) => $v && strstr($k, $key.'_loc'), ARRAY_FILTER_USE_BOTH))
-            trigger_error('LocString - is entrirely empty', E_USER_WARNING);
-
-        foreach (Locale::cases() as $l)
-            $this->store[$l] = (string)$callback($data[$key.'_loc'.$l->value] ?? '');
-    }
-
-    public function __toString() : string
-    {
-        if ($str = $this->store[Lang::getLocale()])
-            return $str;
-
-        foreach (Locale::cases() as $l)                // desired loc not set, use any other
-            if ($str = $this->store[$l])
-                return Cfg::get('DEBUG') ? '['.$str.']' : $str;
-
-        return Cfg::get('DEBUG') ? '[LOCSTRING]' : '';
     }
 }
 

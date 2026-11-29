@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -22,39 +24,39 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'gems' => [[], CLISetup::ARGV_PARAM, 'Compiles gems to file for the item comparison tool and profiler tool.']
     );
 
-    protected $setupAfter   = [['items', 'itemenchantment', 'icons'], []];
-    protected $requiredDirs = ['datasets/'];
-    protected $localized    = true;
+    protected array $setupAfter   = [['items', 'itemenchantment', 'icons'], []];
+    protected array $requiredDirs = ['datasets/'];
+    protected bool  $localized    = true;
 
     public function generate() : bool
     {
         // sketchy, but should work
         // id < 36'000 || ilevel < 70 ? BC : WOTLK
-        $gems = DB::Aowow()->select(
+        $gems = DB::Aowow()->selectAssoc(
            'SELECT    i.`id` AS "itemId",
                       i.`name_loc0`, i.`name_loc2`, i.`name_loc3`, i.`name_loc4`, i.`name_loc6`, i.`name_loc8`,
-                      IF (i.`id` < 36000 OR i.`itemLevel` < 70, ?d, ?d) AS "expansion",
+                      IF (i.`id` < 36000 OR i.`itemLevel` < 70, %i, %i) AS "expansion",
                       i.`quality`,
                       ic.`name` AS "icon",
                       i.`gemEnchantmentId` AS "enchId",
                       i.`gemColorMask` AS "colors",
                       i.`requiredSkill`,
                       i.`itemLevel`
-            FROM      ?_items i
-            JOIN      ?_icons ic ON ic.`id` = i.`iconId`
+            FROM      ::items i
+            JOIN      ::icons ic ON ic.`id` = i.`iconId`
             WHERE     i.`gemEnchantmentId` <> 0
             ORDER BY  i.`id` DESC',
             EXP_BC, EXP_WOTLK
         );
 
-        $enchantments = new EnchantmentList(array(['id', array_column($gems, 'enchId')], Cfg::get('SQL_LIMIT_NONE')));
+        $enchantments = new EnchantmentList(array(['id', array_column($gems, 'enchId')]));
         if ($enchantments->error)
         {
-            CLI::write('[gems] Required table ?_itemenchantment seems to be empty!', CLI::LOG_ERROR);
+            CLI::write('[gems] Required table ::itemenchantment seems to be empty!', CLI::LOG_ERROR);
             CLI::write();
             return false;
         }

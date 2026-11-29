@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -26,18 +28,18 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'talentcalc' => [[], CLISetup::ARGV_PARAM, 'Compiles talent tree data to file for the talent calculator tool.']
     );
 
-    protected $dbcSourceFiles = ['talenttab', 'talent', 'spell', 'creaturefamily', 'spellicon'];
-    protected $setupAfter     = [['spell'], []];
-    protected $requiredDirs   = ['datasets/'];
-    protected $localized      = true;
+    protected array $dbcSourceFiles = ['talenttab', 'talent', 'spell', 'creaturefamily', 'spellicon'];
+    protected array $setupAfter     = [['spell'], []];
+    protected array $requiredDirs   = ['datasets/'];
+    protected bool  $localized      = true;
 
-    private $petFamIcons = [];
-    private $tSpells     = null;
-    private $spellMods   = [];
+    private  array     $petFamIcons = [];
+    private ?SpellList $tSpells     = null;
+    private  array     $spellMods   = [];
 
     public function generate() : bool
     {
@@ -47,12 +49,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
         // my neighbour is noisy as fuck and my head hurts, so ..
         $this->petFamIcons = ['Ability_Druid_KingoftheJungle', 'Ability_Druid_DemoralizingRoar', 'Ability_EyeOfTheOwl']; // .. i've no idea where to fetch these from
-        $this->spellMods   = (new SpellList(array(['typeCat', -2], Cfg::get('SQL_LIMIT_NONE'))))->getProfilerMods();
+        $this->spellMods   = (new SpellList(array(['typeCat', -2])))->getProfilerMods();
 
-        $petIcons  = Util::toJSON(DB::Aowow()->SelectCol('SELECT `id` AS ARRAY_KEY, LOWER(SUBSTRING_INDEX(`iconString`, "\\\\", -1)) AS "iconString" FROM dbc_creaturefamily WHERE `petTalentType` IN (0, 1, 2)'));
+        $petIcons  = Util::toJSON(DB::Aowow()->SelectCol('SELECT `id` AS ARRAY_KEY, LOWER(SUBSTRING_INDEX(`iconString`, "\\", -1)) AS "iconString" FROM dbc_creaturefamily WHERE `petTalentType` IN (0, 1, 2)'));
 
         $tSpellIds = DB::Aowow()->selectCol('SELECT `rank1` FROM dbc_talent UNION SELECT `rank2` FROM dbc_talent UNION SELECT `rank3` FROM dbc_talent UNION SELECT `rank4` FROM dbc_talent UNION SELECT `rank5` FROM dbc_talent');
-        $this->tSpells = new SpellList(array(['s.id', $tSpellIds], Cfg::get('SQL_LIMIT_NONE')));
+        $this->tSpells = new SpellList(array(['s.id', $tSpellIds]));
 
         foreach (CLISetup::$locales as $loc)
         {
@@ -87,18 +89,18 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $petCategories = [];
 
         // All "tabs" of a given class talent
-        $tabs   = DB::Aowow()->select('SELECT * FROM dbc_talenttab WHERE `classMask` = ?d ORDER BY `tabNumber`, `creatureFamilyMask`', $classMask);
+        $tabs   = DB::Aowow()->selectAssoc('SELECT * FROM dbc_talenttab WHERE `classMask` = %i ORDER BY `tabNumber`, `creatureFamilyMask`', $classMask);
         $result = [];
 
         for ($tabIdx = 0; $tabIdx < count($tabs); $tabIdx++)
         {
-            $talents = DB::Aowow()->select(
+            $talents = DB::Aowow()->selectAssoc(
                 'SELECT  t.id AS "tId", t.*, IF(t.rank5, 5, IF(t.rank4, 4, IF(t.rank3, 3, IF(t.rank2, 2, 1)))) AS "maxRank",
                          s.`name_loc0`, s.`name_loc2`, s.`name_loc3`, s.`name_loc4`, s.`name_loc6`, s.`name_loc8`,
-                         LOWER(SUBSTRING_INDEX(si.`iconPath`, "\\\\", -1)) AS "iconString"
+                         LOWER(SUBSTRING_INDEX(si.`iconPath`, "\\", -1)) AS "iconString"
                 FROM     dbc_talent t, dbc_spell s, dbc_spellicon si
-                WHERE    si.`id` = s.`iconId` AND t.`tabId`= ?d AND s.`id` = t.`rank1`
-                ORDER BY t.`row`, t.`column`',
+                WHERE    si.`id` = s.`iconId` AND t.`tabId`= %i AND s.`id` = t.`rank1`
+                ORDER BY t.`row`, t.`column`, t.`id` ASC',
                 $tabs[$tabIdx]['id']
             );
 
@@ -109,9 +111,9 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
             if (!$classMask)
             {
-                $petFamId                = log($tabs[$tabIdx]['creatureFamilyMask'], 2);
+                $petFamId                = intval(log($tabs[$tabIdx]['creatureFamilyMask'], 2));
                 $result[$tabIdx]['icon'] = $this->petFamIcons[$petFamId];
-                $petCategories           = DB::Aowow()->SelectCol('SELECT `id` AS ARRAY_KEY, `categoryEnumID` FROM dbc_creaturefamily WHERE `petTalentType` = ?d', $petFamId);
+                $petCategories           = DB::Aowow()->SelectCol('SELECT `id` AS ARRAY_KEY, `categoryEnumID` FROM dbc_creaturefamily WHERE `petTalentType` = %i', $petFamId);
                 $result[$tabIdx]['f']    = array_keys($petCategories);
             }
 

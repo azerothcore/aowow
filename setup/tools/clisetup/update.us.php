@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -13,28 +15,28 @@ if (!CLI)
 
 CLISetup::registerUtility(new class extends UtilityScript
 {
-    public $argvOpts    = ['u'];
-    public $optGroup    = CLISetup::OPT_GRP_SETUP;
-    public $followupFn  = 'sync';
+    public array  $argvOpts   = ['u'];
+    public int    $optGroup   = CLISetup::OPT_GRP_SETUP;
+    public string $followupFn = 'sync';
 
-    public const COMMAND     = 'update';
-    public const DESCRIPTION = 'Apply new sql updates fetched from Github and run --sync as needed.';
+    public const string COMMAND     = 'update';
+    public const string DESCRIPTION = 'Apply new sql updates fetched from Github and run --sync as needed.';
 
-    public const REQUIRED_DB = [DB_AOWOW];
+    public const array  REQUIRED_DB = [DB_AOWOW];
 
-    public const SITE_LOCK   = CLISetup::LOCK_RESTORE;
+    public const int    SITE_LOCK   = CLISetup::LOCK_RESTORE;
 
-    private $date = 0;
-    private $part = 0;
+    private int $date = 0;
+    private int $part = 0;
 
     public function __construct()
     {
         if (DB::isConnected(DB_AOWOW))
-            [$this->date, $this->part] = array_values(DB::Aowow()->selectRow('SELECT `date`, `part` FROM ?_dbversion'));
+            [$this->date, $this->part] = array_values(DB::Aowow()->selectRow('SELECT `date`, `part` FROM ::dbversion'));
     }
 
     // args: null, null, sqlToDo, buildToDo // nnoo
-    public function run(&$args) : bool
+    public function run(array &$args) : bool
     {
         $sql   = &$args['doSql'];
         $build = &$args['doBuild'];
@@ -42,7 +44,7 @@ CLISetup::registerUtility(new class extends UtilityScript
         CLI::write('[update] checking for sql updates...');
 
         $nFiles = 0;
-        foreach (glob('setup/updates/*.sql') as $file)
+        foreach (glob('setup/sql/updates/*.sql') as $file)
         {
             $pi = pathinfo($file);
 
@@ -61,33 +63,59 @@ CLISetup::registerUtility(new class extends UtilityScript
             $nFiles++;
 
             $updQuery = '';
-            $nQuerys  = 0;
+            $queries  = [];
             foreach (file($file) as $line)
             {
-                // skip comments
-                if (substr($line, 0, 2) == '--' || $line == '')
+                if (($line = trim($line)) === '')
                     continue;
 
-                $updQuery .= $line;
+                // skip line comments entirely
+                if (str_starts_with($line, '--'))
+                    continue;
+
+                if (preg_match('/\)[,;] *--/', $line, $m, PREG_OFFSET_CAPTURE))
+                    $line = substr($line, 0, $m[0][1] + 2);
+
+                $updQuery .= ' ' . $line;
 
                 // semicolon at the end -> end of query
-                if (substr(trim($line), -1, 1) == ';')
+                if (str_ends_with($updQuery, ';'))
                 {
-                    if (DB::Aowow()->query($updQuery))
-                        $nQuerys++;
-
-                    $updQuery = '';
+                    $queries[] = $updQuery;
+                    $updQuery  = '';
                 }
             }
 
-            DB::Aowow()->query('UPDATE ?_dbversion SET `date`= ?d, `part` = ?d', $fDate, $fPart);
-            CLI::write(' -> '.date('d.m.Y', $fDate).' #'.$fPart.': '.$nQuerys.' queries applied', CLI::LOG_OK);
+            if ($queries)
+            {
+                DB::Aowow()->begin();
+
+                foreach ($queries as $i => $q)
+                {
+                    try
+                    {
+                        DB::Aowow()->nativeQuery($q);
+                    }
+                    catch (\Dibi\DriverException $e)
+                    {
+                        DB::Aowow()->rollback();
+                        CLI::write('[update] failed to apply query #'.(++$i).' from file '.CLI::bold($file), CLI::LOG_ERROR);
+                        CLI::write($e->getMessage(), CLI::LOG_ERROR);
+                        return false;
+                    }
+                }
+
+                DB::Aowow()->commit();
+            }
+
+            DB::Aowow()->qry('UPDATE ::dbversion SET `date`= %i, `part` = %i', $fDate, $fPart);
+            CLI::write(' -> '.date('d.m.Y', $fDate).' #'.$fPart.': '.count($queries).' queries applied', CLI::LOG_OK);
         }
 
         CLI::write('[update] ' . ($nFiles ? 'applied '.$nFiles.' update(s)' : 'db is already up to date'), CLI::LOG_OK);
 
         // fetch sql/build after applying updates, as they may contain sync-prompts
-        [$sql, $build] = DB::Aowow()->selectRow('SELECT `sql` AS "0", `build` AS "1" FROM ?_dbversion');
+        [$sql, $build] = DB::Aowow()->selectRow('SELECT `sql` AS "0", `build` AS "1" FROM ::dbversion');
 
         $sql   = trim($sql)   ? array_unique(explode(' ', trim(preg_replace('/[^a-z_\-]+/i', ' ', $sql))))   : [];
         $build = trim($build) ? array_unique(explode(' ', trim(preg_replace('/[^a-z_\-]+/i', ' ', $build)))) : [];
@@ -98,7 +126,10 @@ CLISetup::registerUtility(new class extends UtilityScript
             CLI::write('[update] The following sql scripts have been scheduled: '.implode(', ', $sql));
 
         if ($build)
+        {
+            CLISetup::setOpt('force', true);                // overwrite existing images if demanded by update
             CLI::write('[update] The following build scripts have been scheduled: '.implode(', ', $build));
+        }
 
         return true;
     }
@@ -107,10 +138,15 @@ CLISetup::registerUtility(new class extends UtilityScript
     {
         CLI::write('  usage: php aowow --update', -1, false);
         CLI::write();
-        CLI::write('  Checks /setup/updates for new *.sql files and applies them. If required by an applied update, the --sql and --build command are triggered afterwards.', -1, false);
+        CLI::write('  Checks /setup/sql/updates for new *.sql files and applies them. If required by an applied update, the --sql and --build command are triggered afterwards.', -1, false);
         CLI::write('  Use this after fetching the latest rev. from Github.', -1, false);
-        CLI::write();
-        CLI::write('  Last Update: '.date(Util::$dateFormatInternal, $this->date).' (Part #'.$this->part.')', -1, false);
+
+        if ($this->date)
+        {
+            CLI::write();
+            CLI::write('  Last Update: '.date(Util::$dateFormatInternal, $this->date).' (Part #'.$this->part.')', -1, false);
+        }
+
         CLI::write();
         CLI::write();
 

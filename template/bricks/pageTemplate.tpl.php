@@ -1,37 +1,44 @@
+<?php
+    namespace Aowow\Template;
+
+    /** @var PageTemplate $this */
+?>
+
             <script type="text/javascript">//<![CDATA[
+
 <?php
 if ($this->contribute & CONTRIBUTE_CO):
-    echo "                var lv_comments = ".Util::toJSON($this->community['co']).";\n";
+    echo '                var lv_comments = '.$this->community['co'].';'.PHP_EOL;
 endif;
 if ($this->contribute & CONTRIBUTE_SS):
-
-    echo "                var lv_screenshots = ".Util::toJSON($this->community['ss']).";\n";
+    echo '                var lv_screenshots = '.$this->community['ss'].';'.PHP_EOL;
 endif;
 if ($this->contribute & CONTRIBUTE_VI):
-    echo "                var lv_videos = ".Util::toJSON($this->community['vi']).";\n";
+    echo '                var lv_videos = '.$this->community['vi'].';'.PHP_EOL;
 endif;
 
-if (!empty($this->gPageInfo)):
-    echo "                var g_pageInfo = ".Util::toJSON($this->gPageInfo).";\n";
+if ($this->gPageInfo):
+    echo '                var g_pageInfo = '.$this->json('gPageInfo', varRef: true).';'.PHP_EOL;
 
-    // only used by item.php
-    if (User::$id > 0 && isset($this->redButtons[BUTTON_EQUIP]) && $this->redButtons[BUTTON_EQUIP]):
-        echo "                DomContentLoaded.addEvent(function() { pr_addEquipButton('equip-pinned-button', ".$this->typeId."); });\n";
+    // set by ItemBaseEndpoint
+    if (!empty($this->redButtons[BUTTON_EQUIP])):
+        echo "                \$(document).ready(function() { pr_addEquipButton('equip-pinned-button', ".$this->typeId."); });".PHP_EOL;
     endif;
 endif;
 
-if (!empty($this->pageTemplate)):
-    if (Lang::getLocale()->value && $this->pageTemplate['pageName'] != 'home'):
-        echo "                Locale.set(".Lang::getLocale()->value.");\n";
+if ($this->pageTemplate):
+    if ($this->locale->value && $this->pageTemplate['pageName'] != 'home'):
+        echo '                Locale.set('.$this->locale->value.');'.PHP_EOL;
     endif;
-
-    echo "                PageTemplate.set(".Util::toJSON($this->pageTemplate).");\n";
-    echo "                PageTemplate.init();\n";
+    echo '                PageTemplate.set('.$this->json('pageTemplate', varRef: true).');'.PHP_EOL;
 endif;
+    echo '                PageTemplate.init();'.PHP_EOL;
 
-if (!empty($fi)):
-    echo "                Menu.modifyUrl(Menu.findItem(mn_database, [".$fi['menuItem']."]), { filter: '+=".Util::jsEscape($fi['query'])."' }, { onAppendCollision: fi_mergeFilterParams, onAppendEmpty: fi_setFilterParams, menuUrl: Menu.getItemUrl(Menu.findItem(mn_database, [".$fi['menuItem']."])) });\n";
-        // $(document).ready(function(){ Menu.modifyUrl(Menu.findItem(mn_path, [1,5]), { filter: 'na=Malgayne'}, { onAppendCollision: fi_mergeFilterParams }) });
+if (isset($fiQuery) && count($fiMenuItem) > 1 && array_slice($fiMenuItem, 0, 2) == [1, 5]):
+    echo "                \$(document).ready(function(){ Menu.modifyUrl(Menu.findItem(mn_path, ".$this->json($fiMenuItem)."), { filter: '".$this->escJS($fiQuery)."'}, { onAppendCollision: fi_mergeFilterParams }) });".PHP_EOL;
+elseif (isset($fiQuery)):
+    echo "                Menu.modifyUrl(Menu.findItem(mn_database, ".$this->json($fiMenuItem)."), { filter: '+=".$this->escJS($fiQuery)."' }, { onAppendCollision: fi_mergeFilterParams, onAppendEmpty: fi_setFilterParams, menuUrl: Menu.getItemUrl(Menu.findItem(mn_database, ".$this->json($fiMenuItem).")) });".PHP_EOL;
 endif;
 ?>
+
             //]]></script>

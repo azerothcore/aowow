@@ -1,10 +1,13 @@
 <?php
-foreach ($this->announcements as $id => $data):
-?>
-            <div id="announcement-<?=$id; ?>"></div>
+    namespace Aowow\Template;
+
+    /** @var PageTemplate $this */
+
+foreach ($this->announcements as $a): ?>
+
+            <div id="announcement-<?=$a->id;?>"></div>
             <script type="text/javascript">
-                new Announcement(<?=Util::toJSON($data); ?>);
+                <?=$a;?>
             </script>
-<?php
-endforeach;
-?>
+
+<?php endforeach; ?>

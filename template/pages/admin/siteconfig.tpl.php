@@ -1,4 +1,10 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <script type="text/javascript">
         function createStatusIcon(errTxt)
@@ -14,7 +20,7 @@
             var a = $WH.ce('a');
             a.style.opacity = 0;
             a.className = errTxt ? 'icon-report' : 'icon-tick';
-            g_addTooltip(a, errTxt || 'success', 'q');
+            g_addTooltip(a, errTxt ? '<pre>' + errTxt + '</pre>' : 'success', 'q');
             a.onclick = fadeout.bind(a);
             setTimeout(function () { $(a).animate({ opacity: '1.0' }, 250); }, 50);
             setTimeout(fadeout.bind(a), 10000);
@@ -139,7 +145,10 @@
                     else {
                         $WH.ae(_status, createStatusIcon(xhr.responseText));
                     }
-
+                },
+                onFailure: function(xhr) {
+                    $WH.ee(_status);
+                    $WH.ae(_status, createStatusIcon(xhr.status == 403 ? 'Forbidden' : 'Failed to add Cfg'));
                 }
             });
         }
@@ -200,6 +209,10 @@
                 onSuccess: function(xhr) {
                     $WH.ee(_status);
                     $WH.ae(_status, createStatusIcon(xhr.responseText));
+                },
+                onFailure: function(xhr) {
+                    $WH.ee(_status);
+                    $WH.ae(_status, createStatusIcon(xhr.status == 403 ? 'Forbidden' : 'Failed to update Cfg'));
                 }
             });
         }
@@ -250,7 +263,10 @@
                         $WH.ee(_status);
                         $WH.ae(_status, createStatusIcon(xhr.responseText));
                     }
-
+                },
+                onFailure: function(xhr) {
+                    $WH.ee(_status);
+                    $WH.ae(_status, createStatusIcon(xhr.status == 403 ? 'Forbidden' : 'Failed to remove Cfg'));
                 }
             });
         }
@@ -267,6 +283,7 @@
 
     $this->brick('lvTabs');
 ?>
+
             <div class="clear"></div>
         </div><!-- main-contents -->
     </div><!-- main -->

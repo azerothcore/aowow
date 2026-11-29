@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -15,7 +17,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
 {
     use TrImageProcessor;
 
-    protected $info = array(
+    protected array $info = array(
         'simpleimg'      => [[   ], CLISetup::ARGV_PARAM,    'Converts and resizes BLP2 images smaller than 255x255 into required formats (mostly icons)'],
         'icons'          => [['1'], CLISetup::ARGV_OPTIONAL, 'Generate icons for spells, items, classes, races, ect.'],
         'glyphs'         => [['2'], CLISetup::ARGV_OPTIONAL, 'Generate decorative glyph symbols displayed on related item and spell pages.'],
@@ -23,17 +25,17 @@ CLISetup::registerSetup("build", new class extends SetupScript
         'loadingscreens' => [['4'], CLISetup::ARGV_OPTIONAL, 'Generate loading screen images (not used on page; skipped by default)']
     );
 
-    protected $dbcSourceFiles = ['holidays', 'spellicon', 'itemdisplayinfo'];
-    protected $setupAfter     = [['icons'], []];
+    protected array $dbcSourceFiles = ['holidays', 'spellicon', 'itemdisplayinfo'];
+    protected array $setupAfter     = [['icons'], []];
 
-    private const ICON_DIRS = array(
-        ['static/images/wow/icons/large/',  'jpg',  0, 56, 4],
-        ['static/images/wow/icons/medium/', 'jpg',  0, 36, 4],
-        ['static/images/wow/icons/small/',  'jpg',  0, 18, 4],
-        ['static/images/wow/icons/tiny/',   'gif',  0, 15, 4]
+    private const array ICON_DIRS = array(
+        ['static/images/wow/icons/large/',  'jpg',  0, ICON_SIZE_LARGE,  4],
+        ['static/images/wow/icons/medium/', 'jpg',  0, ICON_SIZE_MEDIUM, 4],
+        ['static/images/wow/icons/small/',  'jpg',  0, ICON_SIZE_SMALL,  4],
+        ['static/images/wow/icons/tiny/',   'gif',  0, ICON_SIZE_TINY,   4]
     );
 
-    private $genSteps = array(
+    private const array STEPS = array(
       //       srcPath,           realPath, localized, [pattern, isIcon, tileSize],                             [[dest, ext, srcSize, destSize, borderOffset]]
          0 => ['Icons/',                  null, false, ['.*\.(blp|png)$',                           true,   0], self::ICON_DIRS,                                                 ],
          1 => ['Spellbook/',              null, false, ['UI-Glyph-Rune-?\d+.(blp|png)$',            false,  0], [['static/images/wow/Interface/Spellbook/',     'png', 0,  0, 0]]],
@@ -52,7 +54,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     // textures are composed of 64x64 icons
     // numeric indexed arrays mimick the position on the texture
-    private $cuNames = array(
+    private array $cuNames = array(
         2 => array(
             'ui-paperdoll-slot-chest'         => 'inventoryslot_chest',
             'ui-backpack-emptyslot'           => 'inventoryslot_empty',
@@ -117,6 +119,8 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $this->imgPath = CLISetup::$srcDir.$this->imgPath;
         $this->maxExecTime = ini_get('max_execution_time');
 
+        $this->genSteps = self::STEPS;
+
         // init directories to be checked when registered
         foreach (array_column($this->genSteps, self::GEN_IDX_DEST_INFO) as $subDirs)
             foreach ($subDirs as $sd)
@@ -160,6 +164,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         if (!$this->checkSourceDirs())
         {
             CLI::write('[simpleimg] one or more required directories are missing:', CLI::LOG_ERROR);
+            $this->success = false;
             return false;
         }
 
@@ -218,7 +223,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                             foreach ($row as $x => $name)
                             {
                                 $j++;
-                                $outFile = CLI::nicePath(($isIcon ? strtolower($name) : $name).'.'.$ext, $dest);
+                                $outFile = CLI::nicePath(($isIcon ? $this->fixIconName($name) : $name).'.'.$ext, $dest);
 
                                 $this->status = ' - '.str_pad($j.'/'.$nFiles, 12).str_pad('('.number_format($j * 100 / $nFiles, 2).'%)', 9);
 
@@ -283,7 +288,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                                 $this->success = false;
                             }
 
-                            imagedestroy($dest);
+                            unset($dest);
                         }
                         */
                     }
@@ -291,7 +296,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     {
                         $j++;
                         $this->status = ' - '.str_pad($j.'/'.$nFiles, 12).str_pad('('.number_format($j * 100 / $nFiles, 2).'%)', 9);
-                        $outFile = CLI::nicePath(($isIcon ? strtolower($img) : $img).'.'.$ext, $dest);
+                        $outFile = CLI::nicePath(($isIcon ? $this->fixIconName($img) : $img).'.'.$ext, $dest);
 
                         if (!CLISetup::getOpt('force') && file_exists($outFile))
                         {
@@ -370,7 +375,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 return $m ? $m[1] : null;
             }, $missing);
 
-            DB::Aowow()->query('UPDATE ?_icons SET `cuFlags` = `cuFlags` | ?d WHERE `name` IN (?a)', CUSTOM_EXCLUDE_FOR_LISTVIEW, $iconNames);
+            DB::Aowow()->qry('UPDATE ::icons SET `cuFlags` = `cuFlags` | %i WHERE `name` IN %in', CUSTOM_EXCLUDE_FOR_LISTVIEW, $iconNames);
 
             CLI::write('[simpleimg] the following '.count($missing).' images where referenced by DBC but not in the mpqData directory. They may need to be converted by hand later on.', CLI::LOG_WARN);
             foreach ($missing as $m)
@@ -378,6 +383,11 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
 
         return $this->success;
+    }
+
+    private function fixIconName(string $name) : string
+    {
+        return preg_replace('/[^a-z0-9_-]/', '-', strtolower($name));
     }
 });
 

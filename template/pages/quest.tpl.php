@@ -1,4 +1,12 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    use \Aowow\Lang;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <div class="main" id="main">
         <div class="main-precontents" id="main-precontents"></div>
@@ -13,101 +21,90 @@
 ?>
 
             <div class="text">
+
 <?php $this->brick('redButtons'); ?>
 
-                <h1><?=$this->name; ?></h1>
+                <h1><?=$this->h1; ?></h1>
+
 <?php if ($this->unavailable): ?>
                 <div class="pad"></div>
                 <b style="color: red"><?=Lang::quest('unavailable'); ?></b>
                 <div class="pad"></div>
+
 <?php
 endif;
 
 if ($this->objectives):
-    echo $this->objectives."\n";
+    echo $this->objectives.PHP_EOL;
 elseif ($this->requestItems):
-    echo '                <h3>'.Lang::quest('progress')."</h3>\n";
-    echo $this->requestItems."\n";
+    echo '                <h3>'.Lang::quest('progress').'</h3>'.PHP_EOL;
+    echo $this->requestItems.PHP_EOL;
 elseif ($this->offerReward):
-    echo '                <h3>'.Lang::quest('completion')."</h3>\n";
-    echo $this->offerReward."\n";
+    echo '                <h3>'.Lang::quest('completion').'</h3>'.PHP_EOL;
+    echo $this->offerReward.PHP_EOL;
 endif;
 
+$iconOffset = 0;
 if ($this->end || $this->objectiveList):
 ?>
+
                 <table class="iconlist">
 <?php
-    if ($this->end):
-        echo "                    <tr><th><p style=\"height: 26px; width: 30px;\">&nbsp;</p></th><td>".$this->end."</td></tr>\n";
-    endif;
-
-    if ($o = $this->objectiveList):
-        foreach ($o as $i => $ol):
-            if (isset($ol['text'])):
-                echo '                    <tr><th><p style="height: 26px; width: 30px;">&nbsp;</p></th><td>'.$ol['text']."</td></tr>\n";
-            elseif (!empty($ol['proxy'])):                      // this implies creatures
-                echo '                    <tr><th><p style="height: 26px">&nbsp;</p></th><td><a href="javascript:;" onclick="g_disclose($WH.ge(\'npcgroup-'.$ol['id'].'\'), this)" class="disclosure-off">'.$ol['name'].$ol['extraText'].'</a>'.($ol['qty'] > 1 ? '&nbsp;('.$ol['qty'].')' : null).'<div id="npcgroup-'.$ol['id']."\" style=\"display: none\">\n";
-
-                $block1 = array_slice($ol['proxy'], 0, ceil(count($ol['proxy']) / 2), true);
-                $block2 = array_slice($ol['proxy'], ceil(count($ol['proxy']) / 2), null, true);
-
-                echo "                        <div style=\"float: left\"><table class=\"iconlist\">\n";
-                foreach ($block1 as $pId => $name):
-                                echo '                            <tr><th><ul><li><var>&nbsp;</var></li></ul></th><td><a href="?npc='.$pId.'">'.$name."</a></td></tr>\n";
+    foreach ($this->objectiveList as $objective):
+        if (is_string($objective)):                         // just text line
+            echo '                    <tr><th><p style="height: 26px; width: 30px;">&nbsp;</p></th><td>'.$objective.'</td></tr>'.PHP_EOL;
+        elseif (is_array($objective)):                      // proxy npc data
+            ['id' => $id, 'text' => $text, 'qty' => $qty, 'proxy' => $proxies] = $objective;
+            echo '                    <tr><th><p style="height: 26px">&nbsp;</p></th><td><a href="javascript:;" onclick="g_disclose($WH.ge(\'npcgroup-'.$id.'\'), this)" class="disclosure-off">'.$text.'</a>'.($qty ? Lang::main('parensFmt', ['', $qty]) : '').'<div id="npcgroup-'.$id.'" style="display: none">'.PHP_EOL;
+            foreach ($proxies as $block):
+                echo '                        <div style="float: left"><table class="iconlist">'.PHP_EOL;
+                foreach ($block as $pId => $pName):
+                    echo '                            <tr><th><ul><li><var>&nbsp;</var></li></ul></th><td><a href="?npc='.$pId.'">'.$pName.'</a></td></tr>'.PHP_EOL;
                 endforeach;
-                echo "                        </table></div>\n";
+                echo '                        </table></div>'.PHP_EOL;
+            endforeach;
+            echo '                    </div></td></tr>'.PHP_EOL;
+        elseif (is_object($objective)):                     // has icon set (spell / item / ...) or unordered linked list
+            echo $objective?->renderContainer(20, $iconOffset, true);
+        endif;
+    endforeach;
 
-                if ($block2):                                   // may be empty
-                    echo "                        <div style=\"float: left\"><table class=\"iconlist\">\n";
-                    foreach ($block2 as $pId => $name):
-                                    echo '                            <tr><th><ul><li><var>&nbsp;</var></li></ul></th><td><a href="?npc='.$pId.'">'.$name."</a></td></tr>\n";
-                    endforeach;
-                    echo "                        </table></div>\n";
-                endif;
-
-                echo "                    </div></td></tr>\n";
-            elseif (isset($ol['typeStr'])):
-                if (in_array($ol['typeStr'], ['item', 'spell'])):
-                    echo '                    <tr><th align="right" id="iconlist-icon-'.$i.'"></th>';
-                else /* if (in_array($ol['typeStr'], ['npc', 'object', 'faction'])) */:
-                    echo '                    <tr><th><ul><li><var>&nbsp;</var></li></ul></th>';
-                endif;
-
-                echo '<td><span class="q'.(isset($ol['quality']) ? $ol['quality'] : null).'"><a href="?'.$ol['typeStr'].'='.$ol['id'].'">'.$ol['name'].'</a></span>'.($ol['extraText']).(!empty($ol['qty']) ? '&nbsp;('.$ol['qty'].')' : null)."</td></tr>\n";
-            endif;
-        endforeach;
+    if ($this->end):
+        echo '                    <tr><th><p style="height: 26px; width: 30px;">&nbsp;</p></th><td>'.$this->end.'</td></tr>'.PHP_EOL;
     endif;
 
     if ($this->suggestedPl):
-        echo '                    <tr><th><p style="height: 26px; width: 30px;">&nbsp;</p></th><td>'.Lang::quest('suggestedPl').Lang::main('colon').$this->suggestedPl."</td></tr>\n";
+        echo '                    <tr><th><p style="height: 26px; width: 30px;">&nbsp;</p></th><td>'.Lang::quest('suggestedPl', [$this->suggestedPl]).'</td></tr>'.PHP_EOL;
     endif;
 ?>
                 </table>
 
+<?php
+    if ($icons = array_filter($this->objectiveList, fn($x) => is_object($x))):
+?>
                 <script type="text/javascript">//<![CDATA[
 <?php
-    foreach ($o as $k => $i):
-        if (isset($i['typeStr']) && ($i['typeStr'] == 'item' || $i['typeStr'] == 'spell')):
-            echo "                    \$WH.ge('iconlist-icon-".$k."').appendChild(g_".$i['typeStr']."s.createIcon(".$i['id'].", 0, ".$i['qty']."));\n";
-        endif;
-    endforeach;
+        foreach ($icons as $k => $objective):
+            echo $objective?->renderJS(20);
+        endforeach;
 ?>
                 //]]></script>
 <?php
-    if ($p = $this->providedItem):
-        echo "                <div class=\"pad\"></div>\n";
-        echo '                '.Lang::quest('providedItem').Lang::main('colon')."\n";
-        echo "                <table class=\"iconlist\">\n";
-        echo '                    <tr><th align="right" id="iconlist-icon-'.count($this->objectiveList).'"></th>';
-        echo '<td><span class="q'.$p['quality'].'"><a href="?item='.$p['id'].'">'.$p['name'].'</a></span>'.($p['qty'] ? '&nbsp;('.$ol['qty'].')' : null)."</td></tr>\n";
+    endif;
+
+    if ($this->providedItem):
 ?>
+
+                <div class="pad"></div>
+                <?=Lang::quest('providedItem').Lang::main('colon'); ?>
+                <table class="iconlist">
+                    <?=$this->providedItem->renderContainer(20, $iconOffset, true); ?>
                 </table>
 
                 <script type="text/javascript">//<![CDATA[
-<?php
-        echo "                    \$WH.ge('iconlist-icon-".count($this->objectiveList)."').appendChild(g_items.createIcon(".$p['id'].", 0, ".$p['qty']."));\n";
-?>
+                    <?=$this->providedItem->renderJS(); ?>
                 //]]></script>
+
 <?php
     endif;
 endif;
@@ -115,103 +112,121 @@ endif;
 $this->brick('mapper');
 
 if ($this->details):
-    echo '                <h3>'.Lang::quest('description')."</h3>\n" . $this->details."\n";
+    echo '                <h3>'.Lang::quest('description').'</h3>'.PHP_EOL;
+    echo '                '.$this->details.PHP_EOL;
 endif;
 
 if ($this->requestItems && $this->objectives):
 ?>
+
                 <h3><a href="javascript:;" class="disclosure-off" onclick="return g_disclose($WH.ge('disclosure-progress'), this)"><?=Lang::quest('progress'); ?></a></h3>
                 <div id="disclosure-progress" style="display: none"><?=$this->requestItems; ?></div>
+
 <?php
 endif;
 
 if ($this->offerReward && ($this->requestItems || $this->objectives)):
 ?>
+
                 <h3><a href="javascript:;" class="disclosure-off" onclick="return g_disclose($WH.ge('disclosure-completion'), this)"><?=Lang::quest('completion'); ?></a></h3>
                 <div id="disclosure-completion" style="display: none"><?=$this->offerReward; ?></div>
+
 <?php
 endif;
 
-$offset = 0;
-if ($r = $this->rewards):
-    echo '                <h3>'.Lang::main('rewards')."</h3>\n";
+if ([$spells, $items, $choice, $hasMoney] = $this->rewards):
+    echo '                <h3>'.Lang::main('rewards').'</h3>'.PHP_EOL;
 
-    if (!empty($r['choice'])):
-        $this->brick('rewards', ['rewTitle' => Lang::quest('chooseItems'), 'rewards' => $r['choice'], 'offset' => $offset]);
-        $offset += count($r['choice']);
+    if ($choice):
+        $this->brick('rewards', ['rewTitle' => Lang::quest('rewardChoices'), 'rewards' => $choice, 'offset' => $iconOffset]);
+        $iconOffset += count($choice);
     endif;
 
-    if (!empty($r['spells'])):
-        if (!empty($r['choice'])):
-            echo "                        <div class=\"pad\"></div>\n";
+    if ($spells):
+        if ($choice):
+            echo '                        <div class="pad"></div>'.PHP_EOL;
         endif;
 
-        if (!empty($r['spells']['learn'])):
-            $this->brick('rewards', ['rewTitle' => Lang::quest('spellLearn'), 'rewards' => $r['spells']['learn'], 'offset' => $offset, 'extra' => $r['spells']['extra']]);
-            $offset += count($r['spells']['learn']);
-        elseif (!empty($r['spells']['cast'])):
-            $this->brick('rewards', ['rewTitle' => Lang::quest('spellCast'), 'rewards' => $r['spells']['cast'], 'offset' => $offset, 'extra' => $r['spells']['extra']]);
-            $offset += count($r['spells']['cast']);
-        endif;
+        $this->brick('rewards', ['rewTitle' => $spells['title'], 'rewards' => $spells['cast'], 'offset' => $iconOffset, 'extra' => $spells['extra']]);
+        $iconOffset += count($spells['cast']);
     endif;
 
-    if (!empty($r['items']) || !empty($r['money'])):
-        if (!empty($r['choice']) || !empty($r['spells'])):
-            echo "                        <div class=\"pad\"></div>\n";
+    if ($items || $hasMoney):
+        if ($choice || $spells):
+            echo '                        <div class="pad"></div>'.PHP_EOL;
         endif;
 
-        $addData = ['rewards' => !empty($r['items']) ? $r['items'] : null, 'offset' => $offset, 'extra' => !empty($r['money']) ? $r['money'] : null];
-        $addData['rewTitle'] = empty($r['choice']) ? Lang::quest('receiveItems') : Lang::quest('receiveAlso');
-
-        $this->brick('rewards', $addData);
+        $this->brick('rewards', array(
+            'rewTitle' => $choice ? Lang::quest('rewardAlso') : Lang::quest('rewardItems'),
+            'rewards'  => $items ?: null,
+            'offset'   => $iconOffset,
+            'extra'    => $hasMoney ? '<span id="quest-reward-coin"></span>' : null
+        ));
     endif;
 
 endif;
 
-if ($g = $this->gains):
-    echo '                    <h3>'.Lang::main('gains')."</h3>\n";
-    echo '                    '.Lang::quest('gainsDesc').Lang::main('colon')."\n";
-    echo "                    <ul>\n";
+if ([$hasXP, $rep, $title, $tp, $honor, $arena] = $this->gains):
+?>
 
-    if (!empty($g['xp'])):
-        echo '                        <li><div>'.Lang::nf($g['xp']).' '.Lang::quest('experience')."</div></li>\n";
+                    <h3><?=Lang::main('gains'); ?></h3>
+                    <?=Lang::quest('gainsDesc').Lang::main('colon'); ?>
+                    <ul>
+
+<?php
+    if ($hasXP):
+        echo '                        <li><div id="quest-reward-xp"></div></li>'.PHP_EOL;
     endif;
 
-    if (!empty($g['rep'])):
-        foreach ($g['rep'] as $r):
-            if ($r['qty'][1] && User::isInGroup(U_GROUP_EMPLOYEE))
-                $qty = $r['qty'][0] . sprintf(Util::$dfnString, Lang::faction('customRewRate'), ($r['qty'][1] > 0 ? '+' : '').$r['qty'][1]);
-            else
-                $qty = array_sum($r['qty']);
-
-            echo '                        <li><div>'.($r['qty'][0] < 0 ? '<b class="q10">'.$qty.'</b>' : $qty).' '.Lang::npc('repWith').' <a href="?faction='.$r['id'].'">'.$r['name']."</a></div></li>\n";
+    if ($rep):
+        foreach ($rep as ['qty' => [$qty, $qtyStr], 'id' => $id, 'name' => $name]):
+            echo '                        <li><div>'.sprintf($qty < 0 ? '<b class="q10">%s</b>' : '%s', $qtyStr ?: $qty).' '.Lang::npc('repWith').' <a href="?faction='.$id.'">'.$name.'</a></div></li>'.PHP_EOL;
         endforeach;
     endif;
 
-    if (!empty($g['title'])):
-        echo '                        <li><div>'.Lang::quest('theTitle', [$g['title']])."</div></li>\n";
+    if ($title):
+        echo '                        <li><div>'.Lang::quest('rewardTitle', $title).'</div></li>'.PHP_EOL;
     endif;
 
-    if (!empty($g['tp'])):
-        echo '                        <li><div>'.Lang::quest('bonusTalents', [$g['tp']])."</div></li>\n";
+    if ($tp):
+        echo '                        <li><div>'.Lang::quest('bonusTalents', [$tp]).'</div></li>'.PHP_EOL;
     endif;
 
-    echo "                    </ul>\n";
-endif;
-
-$this->brick('mail', ['offset' => ++$offset]);
-
-if (!empty($this->transfer)):
-    echo "    <div style=\"clear: left\"></div>";
-    echo "    <div class=\"pad\"></div>\n    ".$this->transfer."\n";
-endif;
-
+    if (([$hPoints, $hSide] = $honor) || $arena):
+        echo '                        <li><div>';
+        if ($hPoints):
+            $a = '<a href="?currency=104">'.$hPoints.'</a>';
+            $a = $hSide == SIDE_BOTH ? '<span class="moneyalliance">'.$a.'</span>' : $a;
+            echo '<span class="money'.($hSide == SIDE_ALLIANCE ? 'alliance' : 'horde').' tip q1" onmouseover="Listview.funcBox.moneyHonorOver(event)" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()">'.$a.'</span>';
+        endif;
+        if ($arena):
+            echo ' <span class="moneyarena tip q1" onmouseover="Listview.funcBox.moneyArenaOver(event)" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()"><a href="?currency=103">'.$arena.'</a></span>';
+        endif;
+        echo                         '</div></li>'.PHP_EOL;
+    endif;
 ?>
+                    </ul>
+
+                    <div id="quest-reward-slider" style="max-width:300px"></div>
+                    <script>$WH.Wow.Quest.setupScalingRewards(<?=$this->json('rewardsScaler', varRef: true); ?>);</script>
+                    <div class="pad3"></div>
+<?php
+endif;
+
+$this->brickIf($this->mail, 'mail', ['offset' => ++$iconOffset]);
+
+if ($this->transfer):
+    echo '    <div style="clear: left"></div>'.PHP_EOL;
+    echo '    <div class="pad"></div>'.PHP_EOL;
+    echo '    '.$this->transfer.PHP_EOL;
+endif;
+?>
+
                 <h2 class="clear"><?=Lang::main('related'); ?></h2>
             </div>
 
 <?php
-$this->brick('lvTabs', ['relTabs' => true]);
+$this->brick('lvTabs');
 
 $this->brick('contribute');
 ?>

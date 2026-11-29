@@ -1,4 +1,10 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <div class="main" id="main">
         <div class="main-precontents" id="main-precontents"></div>
@@ -13,12 +19,14 @@
             <div class="text">
                 <div id="compare-generic"></div>
                 <script type="text/javascript">//<![CDATA[
+
 <?php
 foreach ($this->cmpItems as $iId => $iData):
-    echo '                        g_items.add('.$iId.', '.Util::toJSON($iData).");\n";
+    echo '                        g_items.add('.$iId.', '.$this->json($iData).');'.PHP_EOL;
 endforeach;
 ?>
-                    new Summary(<?=Util::toJSON($this->summary); ?>);
+
+                    <?=$this->summary; ?>
                 //]]></script>
             </div>
 

@@ -1,24 +1,32 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    use \Aowow\Lang;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <div class="main" id="main">
         <div class="main-precontents" id="main-precontents"></div>
         <div class="main-contents" id="main-contents">
 
 <?php
-$this->brick('announcement');
+    $this->brick('announcement');
 
-$this->brick('pageTemplate');
+    $this->brick('pageTemplate');
 
-$this->brick('infobox');
-
+    $this->brick('infobox');
 ?>
+
             <div class="text">
-                <h1><?=$this->name; ?></h1>
+                <h1><?=$this->h1; ?></h1>
 
                 <span><?=Lang::screenshot('cropHint'); ?></span>
                 <div class="pad"></div>
                 <div id="ss-container"></div><script type="text/javascript">//<![CDATA[
-                    var myCropper = new Cropper(<?=Util::toJSON($this->cropper); ?>);
+                    var myCropper = new Cropper(<?=$this->json($this->cropper); ?>);
                 //]]></script>
 
                 <div class="pad"></div>
@@ -31,7 +39,7 @@ $this->brick('infobox');
                     <?=Lang::screenshot('caption').Lang::main('colon'); ?><input type="text" name="screenshotalt" style="width: 55%" maxlength="200" /> <small> <?=Lang::screenshot('charLimit'); ?></small><br />
                     <div class="pad"></div>
 
-<?php $this->localizedBrick('ssReminder', Lang::getLocale()); ?>
+<?php $this->localizedBrick('ssReminder'); ?>
 
                     <input type="submit" value="<?=Lang::main('submit'); ?>" />
                     <input type="hidden" name="coords" />

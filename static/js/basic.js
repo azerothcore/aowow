@@ -1,44 +1,8 @@
+// is rolled into tooltips in modern version
+
 if (typeof $WH == "undefined") { // Local
     var $WH = {};
 }
-
-$WH.$E = function (e) {
-    if (!e) {
-        if (typeof event != 'undefined') {
-            e = event;
-        }
-        else {
-            return null;
-        }
-    }
-
-    // Netscape standard (1 = Left, 2 = Middle, 3 = Right)
-    if (e.which) {
-        e._button = e.which;
-    }
-    else {
-        e._button = e.button;
-        // IE8 doesnt have a button set, so add 1 to at least register as a left click
-        if ($WH.Browser.ie6789 && e._button) { // 5.0
-        // if ($WH.Browser.ie) { // 3.x
-            if (e._button & 4) {
-                e._button = 2; // Middle
-            }
-            else if (e._button & 2) {
-                e._button = 3; // Right
-            }
-        }
-        else {
-            e._button = e.button + 1;
-        }
-    }
-
-    e._target = e.target ? e.target : e.srcElement;
-
-    e._wheelDelta = e.wheelDelta ? e.wheelDelta : -e.detail;
-
-    return e;
-};
 
 $WH.$A = function (a) {
     var r = [];
@@ -85,37 +49,8 @@ if (!String.prototype.removeAllWhitespace) {
     String.prototype.removeAllWhitespace = function () { return this.replace("/s+/g", ""); }
 }
 
+// aowow - note: will be WH.stringCompare in newer versions
 $WH.strcmp = function(a, b) {
-    if (a == b) {
-        return 0;
-    }
-
-    if (a == null) {
-        return -1;
-    }
-
-    if (b == null) {
-        return 1;
-    }
-
-    // Natural sorting for strings starting with a number
-    var
-        _a = parseFloat(a),
-        _b = parseFloat(b);
-    if (!isNaN(_a) && !isNaN(_b) && _a != _b) {
-        return _a < _b ? -1 : 1;
-    }
-
-    // String comparison done with a native JS function that supports accents and non-latin characters
-    if (typeof a == 'string' && typeof b == 'string') {
-        return a.localeCompare(b);
-    }
-
-    // Other
-    return a < b ? -1 : 1;
-}
-
-$WH.stringCompare = function (a, b) {
     if (a == b)
         return 0;
     if (a == null)
@@ -123,16 +58,20 @@ $WH.stringCompare = function (a, b) {
     if (b == null)
         return 1;
 
-    var fa = parseFloat(a);
-    var fb = parseFloat(b);
-    if (!isNaN(fa) && !isNaN(fb) && fa != fb)
-        return fa < fb ? -1 : 1;
+    // Natural sorting for strings starting with a number
+    var
+        _a = parseFloat(a),
+        _b = parseFloat(b);
+    if (!isNaN(_a) && !isNaN(_b) && _a != _b)
+        return _a < _b ? -1 : 1;
 
+    // String comparison done with a native JS function that supports accents and non-latin characters
     if (typeof a == 'string' && typeof b == 'string')
         return a.localeCompare(b);
 
+    // Other
     return a < b ? -1 : 1;
-};
+}
 
 $WH.trim = function(str) {
     return str.replace(/(^\s*|\s*$)/g, '');
@@ -279,7 +218,32 @@ $WH.isset = function (a) {
     return typeof window[a] != "undefined";
 };
 
-if (!$WH.isset('console')) {
+$WH.error = function (e)
+{
+    console.error.apply(console.error, Array.prototype.slice.call(arguments));
+    if (!e)
+    {
+        console.error("The error message was empty, and thus will not be logged.");
+        return;
+    }
+    if ($WH.Track)
+        $WH.Track.nonInteractiveEvent.apply($WH.Track, ["Error"].concat(Array.prototype.slice.call(arguments)));
+};
+$WH.info = function (e)
+{
+    console.info.apply(console.info, Array.prototype.slice.call(arguments));
+};
+$WH.log = function (e)
+{
+    console.log.apply(console.log, Array.prototype.slice.call(arguments));
+};
+$WH.warn = function (e)
+{
+    console.warn.apply(console.warn, Array.prototype.slice.call(arguments));
+};
+
+if (!$WH.isset('console'))
+{
     console = { log: function() {} };
 }
 
@@ -465,8 +429,6 @@ $WH.rf = function() {
 
 // Return false only if no control key is pressed
 $WH.rf2 = function(e) {
-    e = $WH.$E(e);
-
     if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
         return;
     }
@@ -499,29 +461,19 @@ $WH.dE = function(z, y, x) {
     }
 }
 
-// Stop propagation
-$WH.sp = function(z) {
-    if (!z) {
-        z = event;
-    }
-
-    if ($WH.Browser.ie6789) {
-        z.cancelBubble = true
-    }
-    else {
-        z.stopPropagation();
-    }
-}
-
 // Set cookie
 $WH.sc = function(z, y, x, w, v) {
     var a = new Date();
-    var b = z + "=" + escape(x) + "; ";
+    var b = z + "=" + encodeURIComponent(x) + "; ";
 
     a.setDate(a.getDate() + y);
     b += "expires=" + a.toUTCString() + "; ";
 
-    b += "SameSite=strict;";
+    b += "samesite=lax; ";
+
+    if (location.protocol === 'https:') {
+        b += "secure; ";
+    }
 
     if (w) {
         b += "path=" + w + "; ";
@@ -545,7 +497,7 @@ $WH.dc = function(z) {
 // Get all cookies (return value is cached)
 $WH.gc = function(z) {
     if ($WH.gc.I == null) { // Initialize cookie table
-        var words = unescape(document.cookie).split("; ");
+        var words = decodeURIComponent(document.cookie).split("; ");
 
         $WH.gc.C = {};
         for (var i = 0, len = words.length; i < len; ++i) {
@@ -579,10 +531,8 @@ $WH.gc = function(z) {
 
 // Prevent element from being selected/dragged (IE only)
 $WH.ns = function(a) {
-    if ($WH.Browser.ie6789) {
-        a.onfocus = $WH.tb;
-        a.onmousedown = a.onselectstart = a.ondragstart = $WH.rf;
-    }
+    // a.onfocus = $WH.tb;
+    // a.onmousedown = a.onselectstart = a.ondragstart = $WH.rf;
 }
 
 // Empty object
@@ -643,14 +593,6 @@ $WH.Browser = {
     firefox: navigator.userAgent.indexOf('Firefox') != -1,
     chrome:  navigator.userAgent.indexOf('Chrome') != -1
 };
-$WH.Browser.ie9   = $WH.Browser.ie && navigator.userAgent.indexOf('MSIE 9.0') != -1;
-$WH.Browser.ie8   = $WH.Browser.ie && navigator.userAgent.indexOf('MSIE 8.0') != -1 && !$WH.Browser.ie9;
-$WH.Browser.ie7   = $WH.Browser.ie && navigator.userAgent.indexOf('MSIE 7.0') != -1 && !$WH.Browser.ie8;
-$WH.Browser.ie6   = $WH.Browser.ie && navigator.userAgent.indexOf('MSIE 6.0') != -1 && !$WH.Browser.ie7;
-
-$WH.Browser.ie67   = $WH.Browser.ie6   || $WH.Browser.ie7;
-$WH.Browser.ie678  = $WH.Browser.ie67  || $WH.Browser.ie8;
-$WH.Browser.ie6789 = $WH.Browser.ie678 || $WH.Browser.ie9;
 
 navigator.userAgent.match(/Gecko\/([0-9]+)/);
 $WH.Browser.geckoVersion = parseInt(RegExp.$1) | 0;
@@ -1034,7 +976,11 @@ $WH.g_getQueryString = function() {
 };
 
 $WH.g_parseQueryString = function(str) {
-    str = decodeURIComponent(str);
+    // aowow - set to catch invalid unicode escapes (%ff)
+    // str = decodeURIComponent(str);
+    try { str = decodeURIComponent(str); }
+    catch (e) { return {}; }
+
     var words = str.split('&');
     var params = {};
 
@@ -1273,6 +1219,24 @@ if (!$WH.wowheadRemote) {
     $WH.g_ajaxIshRequest('?data=item-scaling');
 }
 
+// aowow - custom..ish
+$WH.g_convertScalingSpell = function(base, spellLevel, level) {
+    let scaler = $WH.g_convertScalingSpell.SV;
+
+    if (!scaler[level] || !scaler[spellLevel]) {
+        if (g_user.roles & U_GROUP_ADMIN) {
+            alert('There are no spell scaling values for level ' + level);
+        }
+
+        return base;
+    }
+
+    return base *= scaler[level] / scaler[spellLevel];
+}
+
+if(!$WH.wowheadRemote)
+    $WH.g_ajaxIshRequest('?data=spell-scaling');
+
 $WH.g_getDataSource = function() {
     if ($WH.isset('g_pageInfo')) {
         switch (g_pageInfo.type) {
@@ -1379,6 +1343,14 @@ $WH.g_setJsonItemLevel = function (json, level) {
     }
 };
 
+$WH.g_setJsonSpellLevel = function(json, level)
+{
+    if (!json.scadist)
+        return;
+
+    $WH.cO(json, $WH.g_convertScalingSpell(level, json.scadist));
+}
+
 $WH.g_setTooltipLevel = function(tooltip, level) {
     var _ = typeof tooltip;
 
@@ -1408,7 +1380,8 @@ $WH.g_setTooltipLevel = function(tooltip, level) {
 
     // Update the tooltip
     if (scaDist) {
-        if (!tooltip.match(/<!--pts[0-9](:[0-9])?-->/g)) { // Not a spell
+     // if (!tooltip.match(/<!--pts[0-9](:[0-9])?-->/g)) { // Not a spell
+        if (!tooltip.match(/<!--pts[0-9]+(:[0-9]+)?-->/g)) { // aowow - appropriated for 335a
             var
                 scaFlags = parseInt(_[5]) || 0,
                 speed = tooltip.match(/<!--spd-->(\d\.\d+)/);
@@ -1449,7 +1422,9 @@ $WH.g_setTooltipLevel = function(tooltip, level) {
             });
 
             // Update fap
-            tooltip = tooltip.replace(/<span class="c11"><!--fap-->(\D*?)(\d+)(\D*?)<\/span>(<br \/>)?/i, function(_all, prefix, value, statText, br) {
+            // aowow - moved separate fap line to greentext
+            // tooltip = tooltip.replace(/<span class="c11"><!--fap-->(\D*?)(\d+)(\D*?)<\/span>(<br \/>)?/i, function(_all, prefix, value, statText, br) {
+            tooltip = tooltip.replace(/<span class="q2">(\D*?)<!--fap-->(\d+)(\D*?)<\/span>(<br \/>)?/i, function(_all, prefix, value, statText, br) {
                 var style;
                 value = Math.floor((json.dps - 54.8) * 14);
                 if (json.dps > 54.8 && value > 0) {
@@ -1461,7 +1436,7 @@ $WH.g_setTooltipLevel = function(tooltip, level) {
                     style = ' style="display: none"';
                     br = (br ? '<!--br-->': '');
                 }
-                return '<span class="c11"' + style + '><!--fap-->' + prefix + value + statText + '</span>' + br;
+                return '<span class="q2"' + style + '><!--fap-->' + prefix + value + statText + '</span>' + br;
             });
 
             // Update armor
@@ -1507,11 +1482,39 @@ $WH.g_setTooltipLevel = function(tooltip, level) {
                 return '<span class="q2"' + style + '>' + prefix + '<!--rtg' + ratingId + '-->' + value + suffix + '</span>' + br;
             });
         }
+        else
+        {
+            var json = {
+                scadist: scaDist
+            };
+
+            // $WH.g_setJsonSpellLevel(json, level);
+
+            // Cast time
+            // tooltip = tooltip.replace(/<!--cast-->\d+\.\d+/, '<!--cast-->' + json.cast);
+
+            // Spell effects
+            // aowow - custom:
+            //  * spell level damage calculation
+            //  * dont prefix scaling info comment to output; so ratings can be calculated
+            //  * round down calculated result
+            tooltip = tooltip.replace(/<!--pts(\d+):(\d+)-->\s*\d+/gi, function(_all, spellLvl, base) {
+             // return '<!--pts' + spellLvl + ':' + base + '-->' + Math.round($WH.g_convertScalingSpell(base, parseInt(spellLvl), parseInt(level)));
+                return Math.floor($WH.g_convertScalingSpell(base, parseInt(spellLvl), parseInt(level)));
+            });
+        }
     }
 
     // Points per level
-    tooltip = tooltip.replace(/<!--ppl(\d+):(\d+):(\d+):(\d+)-->\s*\d+/gi, function(_all, minLvl, maxLvl, base, ppl) {
-        return '<!--ppl' + minLvl + ':' + maxLvl + ':' + base + ':' + ppl + '-->' + Math.round(parseInt(base) + (Math.min(Math.max(level, minLvl), maxLvl) - minLvl) * ppl / 100);
+    // aowow - custom:
+    //  * allow negative base and ppl
+    //  * dont prefix scaling info comment to output; so ratings can be calculated
+    //  * round down calculated result
+    // tooltip = tooltip.replace(/<!--ppl(\d+):(\d+):(\d+):(\d+)-->\s*\d+/gi, function(_all, minLvl, maxLvl, base, ppl) {
+    //     return '<!--ppl' + minLvl + ':' + maxLvl + ':' + base + ':' + ppl + '-->' + Math.round(parseInt(base) + (Math.min(Math.max(level, minLvl), maxLvl) - minLvl) * ppl / 100);
+    // });
+    tooltip = tooltip.replace(/<!--ppl(\d+):(\d+):(-?\d+):(-?\d+)-->\s*\d+/gi, function(_all, minLvl, maxLvl, base, ppl) {
+        return Math.floor(parseInt(base) + (Math.min(Math.max(level, minLvl), maxLvl) - minLvl) * ppl / 100);
     });
 
     // Rating to percent
@@ -1640,7 +1643,8 @@ $WH.g_enhanceTooltip = function(tooltip, isStatic, useGets, showSlider, buff, kn
             // Retrieve tooltip's global information
             var _ = tooltip.match(/<!--\?(\d+):(\d+):(\d+):(\d+)/);
             if (_ && _[2] != _[3]) {
-                this.slider = Slider.init(showSlider, { minValue: parseInt(_[2]), maxValue: parseInt(_[3]), onMove: $WH.g_tooltipSliderMove.bind(this) });
+                this.slider = Slider.init(showSlider, { minValue: parseInt(_[2]), maxValue: parseInt(_[3]), onMove: $WH.g_tooltipSliderMove.bind(this), title: LANG.level });
+
                 Slider.setValue(this.slider, parseInt(_[4]));
 
                 this.slider.onmousemove = $WH.Tooltip.cursorUpdate;
@@ -1648,6 +1652,7 @@ $WH.g_enhanceTooltip = function(tooltip, isStatic, useGets, showSlider, buff, kn
                 this.slider.onmouseover = function(e) {
                     $WH.Tooltip.showAtCursor(e, LANG.tooltip_changelevel2, 0, 0, 'q2');
                 };
+                $WH.Tooltip.simple(Slider.getInput(this.slider), LANG.tooltip_changelevel, 'q2', true);
             }
         }
     }
@@ -2112,7 +2117,6 @@ $WH.Tooltip = {
             }
         }
 
-        e = $WH.$E(e);
         var pos = $WH.g_getCursorPos(e);
 
         $WH.Tooltip.prepare();
@@ -2130,12 +2134,16 @@ $WH.Tooltip = {
         $WH.Tooltip.move(x, y, 0, 0, paddX, paddY);
     },
 
+    showFadingTooltipAtCursor: function (text, ev, className, noWrap, maxWidth) {
+        text = $WH.Tooltip.prepareTooltipHtml(text, noWrap, maxWidth, ev);
+        $WH.Tooltip.showAtCursor(ev, text, undefined, undefined, className);
+        requestAnimationFrame(function () { $WH.Tooltip.tooltip.classList.add('fade-out'); });
+    },
+
     cursorUpdate: function(e, x, y) { // Used along with showAtCursor
         if ($WH.Tooltip.disabled || !$WH.Tooltip.tooltip) {
             return;
         }
-
-        e = $WH.$E(e);
 
         if (!x || x < 10) {
             x = 10;
@@ -2179,12 +2187,42 @@ $WH.Tooltip = {
         $WH.Tooltip.iconVisible = icon ? 1 : 0;
     },
 
-    simple: function(element, text, className, fixed) {
+    prepareTooltipHtml: function (textOrFn, noWrap, maxWidth, ev) {
+        textOrFn = typeof textOrFn === "function" ? textOrFn.call(ev.target, ev) : textOrFn;
+        if (typeof textOrFn === "string") {
+            if (noWrap === undefined && textOrFn.length < 30)
+                noWrap = true;
+
+            let attr = [];
+            if (noWrap)
+                attr.push(' class="no-wrap"');
+
+            if (maxWidth && !isNaN(maxWidth))
+                attr.push(' style="max-width:' + maxWidth + 'px"');
+
+            if (attr.length)
+                textOrFn = "<div" + attr.join("") + ">" + textOrFn + "</div>";
+        }
+
+        return textOrFn;
+    },
+
+    simple: function(element, textOrFn, className, fixed) {
         if (fixed)
-            element.onmouseover = function(x) { $WH.Tooltip.show(element, text, false, false, className) };
+        {
+            element.onmouseover = function(ev)
+            {
+                let text = $WH.Tooltip.prepareTooltipHtml(textOrFn, null, null, ev);
+                $WH.Tooltip.show(element, text, false, false, className);
+            };
+        }
         else
         {
-            element.onmouseover = function(x) { $WH.Tooltip.showAtCursor(x, text, false, false, className) };
+            element.onmouseover = function(ev)
+            {
+                let text = $WH.Tooltip.prepareTooltipHtml(textOrFn, null, null, ev);
+                $WH.Tooltip.showAtCursor(ev, text, false, false, className);
+            };
             element.onmousemove = $WH.Tooltip.cursorUpdate;
         }
 

@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -13,28 +15,28 @@ if (!CLI)
 
 CLISetup::registerUtility(new class extends UtilityScript
 {
-    public $argvOpts    = ['c'];
-    public $optGroup    = CLISetup::OPT_GRP_SETUP;
-    public $followupFn  = 'build';
+    public array  $argvOpts   = ['c'];
+    public int    $optGroup   = CLISetup::OPT_GRP_SETUP;
+    public string $followupFn = 'build';
 
-    public const COMMAND      = 'configure';
-    public const APPENDIX     = ' [action<E|R|N|D> cfgName [newValue]]';
-    public const DESCRIPTION  = 'Configure site variables.';
-    public const PROMPT       = 'SITE_HOST and STATIC_HOST *must* be set. Also enable FORCE_SSL if needed. You may also want to change other variables such as NAME, NAME_SHORT or LOCALES.';
-    public const NOTE_ERROR   = 'could not access:';
+    public const string COMMAND      = 'configure';
+    public const string APPENDIX     = ' [action<E|R|N|D> cfgName [newValue]]';
+    public const string DESCRIPTION  = 'Configure site variables.';
+    public const string PROMPT       = 'SITE_HOST and STATIC_HOST *must* be set. Also enable FORCE_SSL if needed. You may also want to change other variables such as NAME, NAME_SHORT or LOCALES.';
+    public const string NOTE_ERROR   = 'could not access:';
 
-    public const REQUIRED_DB = [DB_AOWOW];
+    public const array  REQUIRED_DB  = [DB_AOWOW];
 
-    public const USE_CLI_ARGS = true;
+    public const bool   USE_CLI_ARGS = true;
 
-    private const HTTP_STATUS_OK = 200;
-    private const HTTP_STATUS_MOVED_PERM = 301;
-    private const HTTP_STATUS_MOVED_TEMP = 302;
+    private const int HTTP_STATUS_OK         = 200;
+    private const int HTTP_STATUS_MOVED_PERM = 301;
+    private const int HTTP_STATUS_MOVED_TEMP = 302;
 
-    private $updScripts = [];
+    private array $updScripts = [];
 
     // args: action, configName, configValue, pendingUpdates[] // iiio
-    public function run(&$args) : bool
+    public function run(array &$args) : bool
     {
         $action = $args[0] ?? '';
         $name   = $args[1] ?? '';
@@ -112,7 +114,7 @@ CLISetup::registerUtility(new class extends UtilityScript
                 CLI::write();
             }
 
-            if (CLI::read(['idx' => ['', false, false, Cfg::PATTERN_CONF_KEY]], $uiIndex) && $uiIndex && $uiIndex['idx'] !== '')
+            if (CLI::read(['idx' => ['', false, false, Cfg::PATTERN_CONF_KEY_CHAR]], $uiIndex) && $uiIndex && $uiIndex['idx'] !== '')
             {
                 $idx = array_search(strtolower($uiIndex['idx']), $cfgList);
                 if ($idx === false)
@@ -145,7 +147,7 @@ CLISetup::registerUtility(new class extends UtilityScript
         CLI::write();
 
         $setting = array(
-            'key' => ['option name', false, false, Cfg::PATTERN_CONF_KEY],
+            'key' => ['option name', false, false, Cfg::PATTERN_CONF_KEY_CHAR],
             'val' => ['value']
         );
         if (CLI::read($setting, $uiSetting) && $uiSetting)
@@ -404,7 +406,7 @@ CLISetup::registerUtility(new class extends UtilityScript
 
         $prot  = Cfg::get('FORCE_SSL') ? 'https://' : 'http://';
         $cases = array(
-            'site_host'   => [$prot, Cfg::get('SITE_HOST'),   '/robots.txt'],
+            'site_host'   => [$prot, Cfg::get('SITE_HOST'),   '/index.php'],
             'static_host' => [$prot, Cfg::get('STATIC_HOST'), '/css/aowow.css']
         );
 
@@ -441,9 +443,15 @@ CLISetup::registerUtility(new class extends UtilityScript
 
     private function testCase(&$protocol, &$host, $testFile, &$status) : bool
     {
-        $res = get_headers($protocol.$host.$testFile, true);
+        // https://stackoverflow.com/questions/14279095/allow-self-signed-certificates-for-https-wrapper
+        $ctx = stream_context_create(array(
+            'ssl' => ['verify_peer'       => false,
+                      'allow_self_signed' => true]
+        ));
 
-        if (!preg_match('/HTTP\/[0-9\.]+\s+([0-9]+)/', $res[0], $m))
+        $res = get_headers($protocol.$host.$testFile, true, $ctx);
+
+        if (!$res || !preg_match('/HTTP\/[0-9\.]+\s+([0-9]+)/', $res[0], $m))
             return false;
 
         $status = $m[1];

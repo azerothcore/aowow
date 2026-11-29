@@ -1,12 +1,28 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
 
-class SimpleXML extends SimpleXMLElement
+
+// PHP 8.6 polyfill
+if (version_compare(PHP_VERSION, '8.6.0') < 0)
 {
-    public function addCData(string $cData) : SimpleXMLElement
+    function clamp(int|float $value, int|float $min, int|float $max) : int|float
+    {
+        if ($value > $max)
+            return $max;
+        if ($value < $min)
+            return $min;
+        return $value;
+    }
+}
+
+class SimpleXML extends \SimpleXMLElement
+{
+    public function addCData(string $cData) : \SimpleXMLElement
     {
         $node = dom_import_simplexml($this);
         $no   = $node->ownerDocument;
@@ -16,496 +32,8 @@ class SimpleXML extends SimpleXMLElement
     }
 }
 
-trait TrRequestData
-{
-    // const in trait supported in php8.2+
-    public const PATTERN_TEXT_LINE = '/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Cn}]/ui';
-    public const PATTERN_TEXT_BLOB = '/[\x00-\x09\x0B-\x1F\p{Cf}\p{Co}\p{Cs}\p{Cn}]/ui';
 
-    protected $_get    = [];                                // fill with variables you that are going to be used; eg:
-    protected $_post   = [];                                // 'id' => ['filter' => FILTER_CALLBACK, 'options' => 'AjaxHandler::checkIdList']
-    protected $_cookie = [];
-
-    private $filtered = false;
-
-    private function initRequestData() : void
-    {
-        if ($this->filtered)
-            return;
-
-        // php bug? If INPUT_X is empty, filter_input_array returns null/fails
-        // only really relevant for INPUT_POST
-        // manuall set everything null in this case
-
-        if ($this->_post)
-        {
-            if ($_POST)
-                $this->_post = filter_input_array(INPUT_POST, $this->_post);
-            else
-                $this->_post = array_fill_keys(array_keys($this->_post), null);
-        }
-
-        if ($this->_get)
-        {
-            if ($_GET)
-                $this->_get = filter_input_array(INPUT_GET, $this->_get);
-            else
-                $this->_get = array_fill_keys(array_keys($this->_get), null);
-        }
-
-        if ($this->_cookie)
-        {
-            if ($_COOKIE)
-                $this->_cookie = filter_input_array(INPUT_COOKIE, $this->_cookie);
-            else
-                $this->_cookie = array_fill_keys(array_keys($this->_cookie), null);
-        }
-
-        $this->filtered = true;
-    }
-
-    private static function checkEmptySet(string $val) : bool
-    {
-        return $val === '';                                 // parameter is expected to be empty
-    }
-
-    private static function checkInt(string $val) : int
-    {
-        if (preg_match('/^-?\d+$/', $val))
-            return intVal($val);
-
-        return 0;
-    }
-
-    private static function checkIdList(string $val) : array
-    {
-        if (preg_match('/^-?\d+(,-?\d+)*$/', $val))
-            return array_map('intVal', explode(',', $val));
-
-        return [];
-    }
-
-    private static function checkIntArray(string $val) : array
-    {
-        if (preg_match('/^-?\d+(:-?\d+)*$/', $val))
-            return array_map('intVal', explode(':', $val));
-
-        return [];
-    }
-
-    private static function checkIdListUnsigned(string $val) : array
-    {
-        if (preg_match('/^\d+(,\d+)*$/', $val))
-            return array_map('intVal', explode(',', $val));
-
-        return [];
-    }
-
-    private static function checkTextLine(string $val) : string
-    {
-        // trim non-printable chars
-        return preg_replace(self::PATTERN_TEXT_LINE, '', $val);
-    }
-
-    private static function checkTextBlob(string $val) : string
-    {
-        // trim non-printable chars
-        return preg_replace(self::PATTERN_TEXT_BLOB, '', $val);
-    }
-}
-
-abstract class CLI
-{
-    private const CHR_BELL      = 7;
-    private const CHR_BACK      = 8;
-    private const CHR_TAB       = 9;
-    private const CHR_LF        = 10;
-    private const CHR_CR        = 13;
-    private const CHR_ESC       = 27;
-    private const CHR_BACKSPACE = 127;
-
-    public const LOG_NONE       = -1;
-    public const LOG_BLANK      = 0;
-    public const LOG_ERROR      = 1;
-    public const LOG_WARN       = 2;
-    public const LOG_INFO       = 3;
-    public const LOG_OK         = 4;
-
-    private static $logHandle   = null;
-    private static $hasReadline = null;
-
-    private static $overwriteLast = false;
-
-    /********************/
-    /* formatted output */
-    /********************/
-
-    public static function writeTable(array $out, bool $timestamp = false, bool $headless = false) : void
-    {
-        if (!$out)
-            return;
-
-        $pads  = [];
-        $nCols = 0;
-
-        foreach ($out as $i => $row)
-        {
-            if (!is_array($out[0]))
-            {
-                unset($out[$i]);
-                continue;
-            }
-
-            $nCols = max($nCols, count($row));
-
-            for ($j = 0; $j < $nCols; $j++)
-                $pads[$j] = max($pads[$j] ?? 0, mb_strlen(self::purgeEscapes($row[$j] ?? '')));
-        }
-
-        foreach ($out as $i => $row)
-        {
-            for ($j = 0; $j < $nCols; $j++)
-            {
-                if (!isset($row[$j]))
-                    break;
-
-                $len = ($pads[$j] - mb_strlen(self::purgeEscapes($row[$j])));
-                for ($k = 0; $k < $len; $k++)               // can't use str_pad(). it counts invisible chars.
-                    $row[$j] .= ' ';
-            }
-
-            if ($i || $headless)
-                self::write(' '.implode(' ' . self::tblDelim(' ') . ' ', $row), CLI::LOG_NONE, $timestamp);
-            else
-                self::write(self::tblHead(' '.implode('   ', $row)), CLI::LOG_NONE, $timestamp);
-        }
-
-        if (!$headless)
-            self::write(self::tblHead(str_pad('', array_sum($pads) + count($pads) * 3 - 2)), CLI::LOG_NONE, $timestamp);
-
-        self::write();
-    }
-
-
-    /***********/
-    /* logging */
-    /***********/
-
-    public static function initLogFile(string $file = '') : void
-    {
-        if (!$file)
-            return;
-
-        $file = self::nicePath($file);
-        if (!file_exists($file))
-            self::$logHandle = fopen($file, 'w');
-        else
-        {
-            $logFileParts = pathinfo($file);
-
-            $i = 1;
-            while (file_exists($logFileParts['dirname'].'/'.$logFileParts['filename'].$i.(isset($logFileParts['extension']) ? '.'.$logFileParts['extension'] : '')))
-                $i++;
-
-            $file = $logFileParts['dirname'].'/'.$logFileParts['filename'].$i.(isset($logFileParts['extension']) ? '.'.$logFileParts['extension'] : '');
-            self::$logHandle = fopen($file, 'w');
-        }
-    }
-
-    private static function tblHead(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[1;48;5;236m".$str."\e[0m" : $str;
-    }
-
-    private static function tblDelim(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[48;5;236m".$str."\e[0m" : $str;
-    }
-
-    public static function grey(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[90m".$str."\e[0m" : $str;
-    }
-
-    public static function red(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[31m".$str."\e[0m" : $str;
-    }
-
-    public static function green(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[32m".$str."\e[0m" : $str;
-    }
-
-    public static function yellow(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[33m".$str."\e[0m" : $str;
-    }
-
-    public static function blue(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[36m".$str."\e[0m" : $str;
-    }
-
-    public static function bold(string $str) : string
-    {
-        return CLI_HAS_E ? "\e[1m".$str."\e[0m" : $str;
-    }
-
-    public static function write(string $txt = '', int $lvl = self::LOG_BLANK, bool $timestamp = true, bool $tmpRow = false) : void
-    {
-        $msg = '';
-        if ($txt)
-        {
-            if ($timestamp)
-                $msg = str_pad(date('H:i:s'), 10);
-
-            switch ($lvl)
-            {
-                case self::LOG_ERROR:                       // red      critical error
-                    $msg .= '['.self::red('ERR').']   ';
-                    break;
-                case self::LOG_WARN:                        // yellow   notice
-                    $msg .= '['.self::yellow('WARN').']  ';
-                    break;
-                case self::LOG_OK:                          // green    success
-                    $msg .= '['.self::green('OK').']    ';
-                    break;
-                case self::LOG_INFO:                        // blue     info
-                    $msg .= '['.self::blue('INFO').']  ';
-                    break;
-                case self::LOG_BLANK:
-                    $msg .= '        ';
-                    break;
-            }
-
-            $msg .= $txt;
-        }
-
-        // https://shiroyasha.svbtle.com/escape-sequences-a-quick-guide-1#movement_1
-        $msg = (self::$overwriteLast && CLI_HAS_E ? "\e[1G\e[0K" : "\n") . $msg;
-        self::$overwriteLast = $tmpRow;
-
-        fwrite($lvl == self::LOG_ERROR ? STDERR : STDOUT, $msg);
-
-        if (self::$logHandle)                               // remove control sequences from log
-            fwrite(self::$logHandle, self::purgeEscapes($msg));
-
-        flush();
-    }
-
-    public static function logLevelFromE(int $phpError) : int
-    {
-        if ($phpError & (E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR))
-            return self::LOG_ERROR;
-
-        if ($phpError & (E_WARNING | E_USER_WARNING | E_NOTICE | E_USER_NOTICE | E_CORE_WARNING | E_COMPILE_WARNING))
-            return self::LOG_WARN;
-
-        if ($phpError & (E_STRICT | E_NOTICE | E_USER_NOTICE | E_DEPRECATED | E_USER_DEPRECATED))
-            return self::LOG_INFO;
-
-        return self::LOG_BLANK;
-    }
-
-    private static function purgeEscapes(string $msg) : string
-    {
-        return preg_replace(["/\e\[[\d;]+[mK]/", "/\e\[\d+G/"], ['', "\n"], $msg);
-    }
-
-    public static function nicePath(string $fileOrPath, string ...$pathParts) : string
-    {
-        $path = '';
-
-        if ($pathParts)
-        {
-            foreach ($pathParts as &$pp)
-                $pp = trim($pp);
-
-            $path .= implode(DIRECTORY_SEPARATOR, $pathParts);
-        }
-
-        $path .= ($path ? DIRECTORY_SEPARATOR : '').trim($fileOrPath);
-
-        // remove double quotes (from erronous user input), single quotes are
-        // valid chars for filenames and removing those mutilates several wow icons
-        $path = str_replace('"', '', $path);
-
-        if (!$path)                                         // empty strings given. (faulty dbc data?)
-            return '';
-
-        if (DIRECTORY_SEPARATOR == '/')                     // *nix
-        {
-            $path = str_replace('\\', '/', $path);
-            $path = preg_replace('/\/+/i', '/', $path);
-        }
-        else if (DIRECTORY_SEPARATOR == '\\')               // win
-        {
-            $path = str_replace('/', '\\', $path);
-            $path = preg_replace('/\\\\+/i', '\\', $path);
-        }
-        else
-            CLI::write('Dafuq! Your directory separator is "'.DIRECTORY_SEPARATOR.'". Please report this!', CLI::LOG_ERROR);
-
-        // resolve *nix home shorthand
-        if (!OS_WIN)
-        {
-            if (preg_match('/^~(\w+)\/.*/i', $path, $m))
-                $path = '/home/'.substr($path, 1);
-            else if (substr($path, 0, 2) == '~/')
-                $path = getenv('HOME').substr($path, 1);
-            else if ($path[0] == DIRECTORY_SEPARATOR && substr($path, 0, 6) != '/home/')
-                $path = substr($path, 1);
-        }
-
-        return $path;
-    }
-
-
-    /**************/
-    /* read input */
-    /**************/
-
-    /*
-        since the CLI on WIN ist not interactive, the following things have to be considered
-        you do not receive keystrokes but whole strings upon pressing <Enter> (wich also appends a \r)
-        as such <ESC> and probably other control chars can not be registered
-        this also means, you can't hide input at all, least process it
-    */
-
-    public static function read(array $fields, ?array &$userInput = []) : bool
-    {
-        // first time set
-        if (self::$hasReadline === null)
-            self::$hasReadline = function_exists('readline_callback_handler_install');
-
-        // prevent default output if able
-        if (self::$hasReadline)
-            readline_callback_handler_install('', function() { });
-
-        if (!STDIN)
-            return false;
-
-        stream_set_blocking(STDIN, false);
-
-        // pad default values onto $fields
-        array_walk($fields, function(&$val, $_, $pad) { $val += $pad; }, ['', false, false, '']);
-
-        foreach ($fields as $name => [$desc, $isHidden, $singleChar, $validPattern])
-        {
-            $charBuff = '';
-
-            if ($desc)
-                fwrite(STDOUT, "\n".$desc.": ");
-
-            while (true) {
-                if (feof(STDIN))
-                    return false;
-
-                $r = [STDIN];
-                $w = $e = null;
-                $n = stream_select($r, $w, $e, 200000);
-
-                if (!$n || !in_array(STDIN, $r))
-                    continue;
-
-                // stream_get_contents is always blocking under WIN - fgets should work similary as php always receives a terminated line of text
-                $chars    = str_split(OS_WIN ? fgets(STDIN) : stream_get_contents(STDIN));
-                $ordinals = array_map('ord', $chars);
-
-                if ($ordinals[0] == self::CHR_ESC)
-                {
-                    if (count($ordinals) == 1)
-                    {
-                        fwrite(STDOUT, chr(self::CHR_BELL));
-                        return false;
-                    }
-                    else
-                        continue;
-                }
-
-                foreach ($chars as $idx => $char)
-                {
-                    $keyId = $ordinals[$idx];
-
-                    // skip char if horizontal tab or \r if followed by \n
-                    if ($keyId == self::CHR_TAB || ($keyId == self::CHR_CR && ($ordinals[$idx + 1] ?? '') == self::CHR_LF))
-                        continue;
-
-                    if ($keyId == self::CHR_BACKSPACE)
-                    {
-                        if (!$charBuff)
-                            continue 2;
-
-                        $charBuff = mb_substr($charBuff, 0, -1);
-                        if (!$isHidden && self::$hasReadline)
-                            fwrite(STDOUT, chr(self::CHR_BACK)." ".chr(self::CHR_BACK));
-                    }
-                    // standalone \n or \r
-                    else if ($keyId == self::CHR_LF || $keyId == self::CHR_CR)
-                    {
-                        $userInput[$name] = $charBuff;
-                        break 2;
-                    }
-                    else if (!$validPattern || preg_match($validPattern, $char))
-                    {
-                        $charBuff .= $char;
-                        if (!$isHidden && self::$hasReadline)
-                            fwrite(STDOUT, $char);
-
-                        if ($singleChar && self::$hasReadline)
-                        {
-                            $userInput[$name] = $charBuff;
-                            break 2;
-                        }
-                    }
-                }
-            }
-        }
-
-        fwrite(STDOUT, chr(self::CHR_BELL));
-
-        foreach ($userInput as $ui)
-            if (strlen($ui))
-                return true;
-
-        $userInput = null;
-        return true;
-    }
-}
-
-
-class Timer
-{
-    private $t_cur = 0;
-    private $t_new = 0;
-    private $intv  = 0;
-
-    public function __construct(int $intervall)
-    {
-        $this->intv  = $intervall / 1000;                   // in msec
-        $this->t_cur = microtime(true);
-    }
-
-    public function update() : bool
-    {
-        $this->t_new = microtime(true);
-        if ($this->t_new > $this->t_cur + $this->intv)
-        {
-            $this->t_cur = $this->t_cur + $this->intv;
-            return true;
-        }
-
-        return false;
-    }
-
-    public function reset() : void
-    {
-        $this->t_cur = microtime(true) - $this->intv;
-    }
-}
-
-
+/** dumping ground for functions that don't really have a home, so to speak */
 abstract class Util
 {
     /* NOTE!
@@ -514,19 +42,13 @@ abstract class Util
      * And thus web interface actions fail with permission denied, unless the files are flagged +wx for everyone.
      * This probably has to be solved on the system level by having www-data and the CLI user share a group or something.
      */
-    public const FILE_ACCESS = 0777;
-    public const DIR_ACCESS  = 0777;
+    public const int FILE_ACCESS = 0777;
+    public const int DIR_ACCESS  = 0777;
 
-    private const GEM_SCORE_BASE_WOTLK = 16;                // rare quality wotlk gem score
-    private const GEM_SCORE_BASE_BC    = 8;                 // rare quality bc gem score
+    private const int GEM_SCORE_BASE_WOTLK = 16;            // rare quality wotlk gem score
+    private const int GEM_SCORE_BASE_BC    = 8;             // rare quality bc gem score
 
-    private static $perfectGems             = null;
-
-    public static $regions                   = array(
-        'us',           'eu',           'kr',           'tw',           'cn',           'dev'
-    );
-
-    public static $ssdMaskFields            = array(
+    public static array  $ssdMaskFields            = array(
         'shoulderMultiplier',           'trinketMultiplier',            'weaponMultiplier',             'primBudged',
         'rangedMultiplier',             'clothShoulderArmor',           'leatherShoulderArmor',         'mailShoulderArmor',
         'plateShoulderArmor',           'weaponDPS1H',                  'weaponDPS2H',                  'casterDPS1H',
@@ -535,52 +57,38 @@ abstract class Util
         'clothChestArmor',              'leatherChestArmor',            'mailChestArmor',               'plateChestArmor'
     );
 
-    public static $weightScales             = array(
-        'agi',             'int',             'sta',          'spi',          'str',       'health',          'mana',         'healthrgn', 'manargn',
-        'armor',           'blockrtng',       'block',        'defrtng',      'dodgertng', 'parryrtng',       'resirtng',
-        'atkpwr',          'feratkpwr',       'armorpenrtng', 'critstrkrtng', 'exprtng',   'hastertng',       'hitrtng',      'splpen',
-        'splpwr',          'arcsplpwr',       'firsplpwr',    'frosplpwr',    'holsplpwr', 'natsplpwr',       'shasplpwr',
-        'dmg',             'mledps',          'rgddps',       'mledmgmin',    'rgddmgmin', 'mledmgmax',       'rgddmgmax',    'mlespeed',  'rgdspeed',
-        'arcres',          'firres',          'frores',       'holres',       'natres',    'shares',
-        'mleatkpwr',       'mlecritstrkrtng', 'mlehastertng', 'mlehitrtng',   'rgdatkpwr', 'rgdcritstrkrtng', 'rgdhastertng', 'rgdhitrtng',
-        'splcritstrkrtng', 'splhastertng',    'splhitrtng',   'spldmg',       'splheal',
-        'nsockets'
-    );
+    public static string $dateFormatInternal       = "Y/m/d H:i:s";
 
-    public static $dateFormatInternal       = "Y/m/d H:i:s";
+    public static string $changeLevelString        = '<a href="javascript:;" onmousedown="return false" class="tip" style="color: white; cursor: pointer" onclick="$WH.g_staticTooltipLevelClick(this, null, 0)" onmouseover="$WH.Tooltip.showAtCursor(event, \'<span class=\\\'q2\\\'>\' + LANG.tooltip_changelevel + \'</span>\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()"><!--lvl-->%s</a>';
+    public static string $setRatingLevelString     = '<a href="javascript:;" onmousedown="return false" class="tip" style="color: white; cursor: pointer" onclick="$WH.g_setRatingLevel(this, %s, %s, %s)" onmouseover="$WH.Tooltip.showAtCursor(event, \'<span class=\\\'q2\\\'>\' + LANG.tooltip_changelevel + \'</span>\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()">%s</a>';
+    public static string $lvTabNoteString          = '<b class="tip" onmouseover="$WH.Tooltip.showAtCursor(event, \'%s\', 0, 0, \'q\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()">%s</b>';
 
-    public static $changeLevelString        = '<a href="javascript:;" onmousedown="return false" class="tip" style="color: white; cursor: pointer" onclick="$WH.g_staticTooltipLevelClick(this, null, 0)" onmouseover="$WH.Tooltip.showAtCursor(event, \'<span class=\\\'q2\\\'>\' + LANG.tooltip_changelevel + \'</span>\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()"><!--lvl-->%s</a>';
-    public static $setRatingLevelString     = '<a href="javascript:;" onmousedown="return false" class="tip" style="color: white; cursor: pointer" onclick="$WH.g_setRatingLevel(this, %s, %s, %s)" onmouseover="$WH.Tooltip.showAtCursor(event, \'<span class=\\\'q2\\\'>\' + LANG.tooltip_changelevel + \'</span>\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()">%s</a>';
-    public static $lvTabNoteString          = '<b class="tip" onmouseover="$WH.Tooltip.showAtCursor(event, \'%s\', 0, 0, \'q\')" onmousemove="$WH.Tooltip.cursorUpdate(event)" onmouseout="$WH.Tooltip.hide()">%s</b>';
+    public static string $filterResultString       = '$$WH.sprintf(LANG.lvnote_filterresults, \'%s\')';
+    public static string $tryFilteringString       = '$$WH.sprintf(%s, %s, %s) + LANG.dash + LANG.lvnote_tryfiltering.replace(\'<a>\', \'<a href="javascript:;" onclick="fi_toggle()">\')';
+    public static string $tryFilteringEntityString = '$$WH.sprintf(LANG.lvnote_entitiesfound, %s, %s, %s) + LANG.dash + LANG.lvnote_tryfiltering.replace(\'<a>\', \'<a href="javascript:;" onclick="fi_toggle()">\')';
+    public static string $tryNarrowingString       = '$$WH.sprintf(%s, %s, %s) + LANG.dash + LANG.lvnote_trynarrowing';
 
-    public static $filterResultString       = '$$WH.sprintf(LANG.lvnote_filterresults, \'%s\')';
-    public static $tryFilteringString       = '$$WH.sprintf(%s, %s, %s) + LANG.dash + LANG.lvnote_tryfiltering.replace(\'<a>\', \'<a href="javascript:;" onclick="fi_toggle()">\')';
-    public static $tryFilteringEntityString = '$$WH.sprintf(LANG.lvnote_entitiesfound, %s, %s, %s) + LANG.dash + LANG.lvnote_tryfiltering.replace(\'<a>\', \'<a href="javascript:;" onclick="fi_toggle()">\')';
-    public static $tryNarrowingString       = '$$WH.sprintf(%s, %s, %s) + LANG.dash + LANG.lvnote_trynarrowing';
+    public static string $dfnString                = '<dfn title="%s" class="w">%s</dfn>';
 
-    public static $dfnString                = '<dfn title="%s" class="w">%s</dfn>';
+    public static string $mapSelectorString        = '<a href="javascript:;" onclick="myMapper.update({zone: %d}); g_setSelectedLink(this, \'mapper\'); return false" onmousedown="return false">%s</a>&nbsp;(%d)';
 
-    public static $mapSelectorString        = '<a href="javascript:;" onclick="myMapper.update({zone: %d}); g_setSelectedLink(this, \'mapper\'); return false" onmousedown="return false">%s</a>&nbsp;(%d)';
+    public static array  $expansionString          = [null, 'bc', 'wotlk'];
 
-    public static $guideratingString        = "        $(document).ready(function() {\n        $('#guiderating').append(GetStars(%.10F, %s, %u, %u));\n    });";
+    public static string $tcEncoding               = '0zMcmVokRsaqbdrfwihuGINALpTjnyxtgevElBCDFHJKOPQSUWXYZ123456789';
 
-    public static $expansionString          = array(        // 3 & 4 unused .. obviously
-        null,           'bc',           'wotlk',            'cata',                'mop'
-    );
+    private static ?array $perfectGems = null;
+    private static  array $notes       = [];
 
-    public static $tcEncoding               = '0zMcmVokRsaqbdrfwihuGINALpTjnyxtgevElBCDFHJKOPQSUWXYZ123456789';
-    private static $notes                   = [];
-
-    public static function addNote(string $note, int $uGroupMask = U_GROUP_EMPLOYEE, int $level = CLI::LOG_ERROR) : void
+    public static function addNote(string $note, int $uGroupMask = U_GROUP_EMPLOYEE, int $level = LOG_LEVEL_ERROR) : void
     {
         self::$notes[] = [$note, $uGroupMask, $level];
     }
 
-    public static function getNotes() : array
+    public static function getNotes() : ?array
     {
         $notes = [];
-        $severity = CLI::LOG_INFO;
-        foreach (self::$notes as [$note, $uGroup, $level])
+        $severity = LOG_LEVEL_INFO;
+        foreach (self::$notes as $k => [$note, $uGroup, $level])
         {
             if ($uGroup && !User::isInGroup($uGroup))
                 continue;
@@ -589,231 +97,32 @@ abstract class Util
                 $severity = $level;
 
             $notes[] = $note;
+            unset(self::$notes[$k]);
         }
 
-        return [$notes, $severity];
-    }
-
-    private static $execTime = 0.0;
-
-    public static function execTime(bool $set = false) : string
-    {
-        if ($set)
-        {
-            self::$execTime = microTime(true);
-            return '';
-        }
-
-        if (!self::$execTime)
-            return '';
-
-        $newTime        = microTime(true);
-        $tDiff          = $newTime - self::$execTime;
-        self::$execTime = $newTime;
-
-        return self::formatTime($tDiff * 1000, true);
+        return $notes ? [$notes, $severity] : null;
     }
 
     public static function formatMoney(int $qty) : string
     {
-        $money = '';
+        if ($qty <= 0)
+            return '';
 
-        if ($qty >= 10000)
-        {
-            $g = floor($qty / 10000);
-            $money .= '<span class="moneygold">'.$g.'</span> ';
-            $qty -= $g * 10000;
-        }
+        $parts = [];
 
-        if ($qty >= 100)
-        {
-            $s = floor($qty / 100);
-            $money .= '<span class="moneysilver">'.$s.'</span> ';
-            $qty -= $s * 100;
-        }
+        if ($g = intdiv($qty, 10000))
+            $parts[] = '<span class="moneygold">'.$g.'</span>';
 
-        if ($qty > 0)
-            $money .= '<span class="moneycopper">'.$qty.'</span>';
+        if ($s = intdiv($qty % 10000, 100))
+            $parts[] = '<span class="moneysilver">'.$s.'</span>';
 
-        return $money;
+        if ($c = ($qty % 100))
+            $parts[] = '<span class="moneycopper">'.$c.'</span>';
+
+        return implode(' ', $parts);
     }
 
-    public static function parseTime(int $msec) : array
-    {
-        $time = [0, 0, 0, 0, 0];
-
-        if ($_ = ($msec % 1000))
-            $time[0] = $_;
-
-        $sec = $msec / 1000;
-
-        if ($sec >= 3600 * 24)
-        {
-            $time[4] = floor($sec / 3600 / 24);
-            $sec -= $time[4] * 3600 * 24;
-        }
-
-        if ($sec >= 3600)
-        {
-            $time[3] = floor($sec / 3600);
-            $sec -= $time[3] * 3600;
-        }
-
-        if ($sec >= 60)
-        {
-            $time[2] = floor($sec / 60);
-            $sec -= $time[2] * 60;
-        }
-
-        if ($sec > 0)
-        {
-            $time[1] = (int)$sec;
-            $sec -= $time[1];
-        }
-
-        return $time;
-    }
-
-    public static function formatTime(int $msec, bool $short = false) : string
-    {
-        [$ms, $s, $m, $h, $d] = self::parseTime(abs($msec));
-
-        if ($short)
-        {
-            if ($_ = round($d / 364))
-                return $_."&nbsp;".Lang::timeUnits('ab', 0);
-            if ($_ = round($d / 30))
-                return $_."&nbsp;".Lang::timeUnits('ab', 1);
-            if ($_ = round($d / 7))
-                return $_."&nbsp;".Lang::timeUnits('ab', 2);
-            if ($_ = round($d))
-                return $_."&nbsp;".Lang::timeUnits('ab', 3);
-            if ($_ = round($h))
-                return $_."&nbsp;".Lang::timeUnits('ab', 4);
-            if ($_ = round($m))
-                return $_."&nbsp;".Lang::timeUnits('ab', 5);
-            if ($_ = round($s + $ms / 1000, 2))
-                return $_."&nbsp;".Lang::timeUnits('ab', 6);
-            if ($ms)
-                return $ms."&nbsp;".Lang::timeUnits('ab', 7);
-
-            return '0 '.Lang::timeUnits('ab', 6);
-        }
-        else
-        {
-            $_ = $d + $h / 24;
-            if ($_ > 1 && !($_ % 364))                      // whole years
-                return round(($d + $h / 24) / 364, 2)."&nbsp;".Lang::timeUnits($d / 364 == 1 && !$h ? 'sg' : 'pl', 0);
-            if ($_ > 1 && !($_ % 30))                       // whole month
-                return round(($d + $h / 24) /  30, 2)."&nbsp;".Lang::timeUnits($d /  30 == 1 && !$h ? 'sg' : 'pl', 1);
-            if ($_ > 1 && !($_ % 7))                        // whole weeks
-                return round(($d + $h / 24) /   7, 2)."&nbsp;".Lang::timeUnits($d /   7 == 1 && !$h ? 'sg' : 'pl', 2);
-            if ($d)
-                return round($d + $h  /   24, 2)."&nbsp;".Lang::timeUnits($d == 1 && !$h  ? 'sg' : 'pl', 3);
-            if ($h)
-                return round($h + $m  /   60, 2)."&nbsp;".Lang::timeUnits($h == 1 && !$m  ? 'sg' : 'pl', 4);
-            if ($m)
-                return round($m + $s  /   60, 2)."&nbsp;".Lang::timeUnits($m == 1 && !$s  ? 'sg' : 'pl', 5);
-            if ($s)
-                return round($s + $ms / 1000, 2)."&nbsp;".Lang::timeUnits($s == 1 && !$ms ? 'sg' : 'pl', 6);
-            if ($ms)
-                return $ms." ".Lang::timeUnits($ms == 1 ? 'sg' : 'pl', 7);
-
-            return '0 '.Lang::timeUnits('pl', 6);
-        }
-    }
-
-    public static function formatTimeDiff(int $sec) : string
-    {
-        $delta = time() - $sec;
-
-        [, $s, $m, $h, $d] = self::parseTime($delta * 1000);
-
-        if ($delta > (1 * MONTH))                           // use absolute
-            return date(Lang::main('dateFmtLong'), $sec);
-        else if ($delta > (2 * DAY))                        // days ago
-            return Lang::main('timeAgo', [$d . ' ' . Lang::timeUnits('pl', 3)]);
-        else if ($h)                                        // hours, minutes ago
-            return Lang::main('timeAgo', [$h . ' ' . Lang::timeUnits('ab', 4) . ' ' . $m . ' ' . Lang::timeUnits('ab', 5)]);
-        else if ($m)                                        // minutes, seconds ago
-            return Lang::main('timeAgo', [$m . ' ' . Lang::timeUnits('ab', 5) . ' ' . $s . ' ' . Lang::timeUnits('ab', 6)]);
-        else                                                // seconds ago
-            return Lang::main('timeAgo', [$s . ' ' . Lang::timeUnits($s == 1 ? 'sg' : 'pl', 6)]);
-    }
-
-    // pageTexts, questTexts and mails
-    public static function parseHtmlText(string|array $text, bool $markdown = false) : string|array
-    {
-        if (is_array($text))
-        {
-            foreach ($text as &$t)
-                $t = self::parseHtmlText($t, $markdown);
-
-            return $text;
-        }
-
-        if (stristr($text, '<HTML>'))                       // text is basically a html-document with weird linebreak-syntax
-        {
-            $pairs = array(
-                '<HTML>'    => '',
-                '</HTML>'   => '',
-                '<BODY>'    => '',
-                '</BODY>'   => '',
-                '<BR></BR>' => $markdown ? '[br]' : '<br />'
-            );
-
-            // html may contain 'Pictures' and FlavorImages and "stuff"
-            $text = preg_replace_callback(
-                '/src="([^"]+)"/i',
-                function ($m) { return sprintf('src="%s/images/wow/%s.png"', Cfg::get('STATIC_URL'), strtr($m[1], ['\\' => '/'])); },
-                strtr($text, $pairs)
-            );
-        }
-        else
-            $text = strtr($text, ["\n" => $markdown ? '[br]' : '<br />', "\r" => '']);
-
-        // escape fake html-ish tags the browser skipsh dishplaying ...<hic>!
-        $text = preg_replace('/<([^\s\/]+)>/iu', '&lt;\1&gt;', $text);
-
-        $from = array(
-            '/\$g\s*([^:;]*)\s*:\s*([^:;]*)\s*(:?[^:;]*);/ui',// directed gender-reference                      $g<male>:<female>:<refVariable>
-            '/\$t([^;]+);/ui',                              // nonsense, that the client apparently ignores
-            '/<([^\"=\/>]+\s[^\"=\/>]+)>/ui',               // emotes (workaround: at least one whitespace and never " or = between brackets)
-            '/\$(\d+)w/ui',                                 // worldState(?)-ref found on some pageTexts        $1234w
-            '/\$c/i',                                       // class-ref
-            '/\$r/i',                                       // race-ref
-            '/\$n/i',                                       // name-ref
-            '/\$b/i'                                        // line break
-        );
-
-        $toMD = array(
-            '<\1/\2>',
-            '',
-            '<\1>',
-            '[span class=q0>WorldState #\1[/span]',
-            '<'.Lang::game('class').'>',
-            '<'.Lang::game('race').'>',
-            '<'.Lang::main('name').'>',
-            '[br]'
-        );
-
-        $toHTML = array(
-            '&lt;\1/\2&gt;',
-            '',
-            '&lt;\1&gt;',
-            '<span class="q0">WorldState #\1</span>',
-            '&lt;'.Lang::game('class').'&gt;',
-            '&lt;'.Lang::game('race').'&gt;',
-            '&lt;'.Lang::main('name').'&gt;',
-            '<br />'
-        );
-
-        $text = preg_replace($from, $markdown ? $toMD : $toHTML, $text);
-
-        return Lang::unescapeUISequences($text, $markdown ? Lang::FMT_MARKUP : Lang::FMT_HTML);
-    }
-
-    public static function asHex($val) : string
+    public static function asHex(int $val) : string
     {
         $_ = decHex($val);
         while (fMod(strLen($_), 4))                         // in 4-blocks
@@ -822,16 +131,16 @@ abstract class Util
         return '0x'.strToUpper($_);
     }
 
-    public static function asBin($val) : string
+    public static function asBin(int $val) : string
     {
         $_ = decBin($val);
         while (fMod(strLen($_), 4))                         // in 4-blocks
             $_ = '0'.$_;
 
-        return 'b'.strToUpper($_);
+        return 'b'.$_;
     }
 
-    public static function htmlEscape($data)
+    public static function htmlEscape(string|array|null $data) : string|array
     {
         if (is_array($data))
         {
@@ -841,10 +150,13 @@ abstract class Util
             return $data;
         }
 
+        if (empty($data) && $data !== '0')                  // literal "0" is a valid string
+            return '';
+
         return htmlspecialchars($data, ENT_QUOTES | ENT_DISALLOWED | ENT_HTML5, 'utf-8');
     }
 
-    public static function jsEscape($data)
+    public static function jsEscape(string|array|null $data) : string|array
     {
         if (is_array($data))
         {
@@ -854,30 +166,41 @@ abstract class Util
             return $data;
         }
 
-        return strtr($data, array(
-            '\\' => '\\\\',
-            "'"  => "\\'",
-            '"'  => '\\"',
-            "\r" => '\\r',
-            "\n" => '\\n'
-        ));
+        if (empty($data) && $data !== '0')                  // literal "0" is a valid string
+            return '';
+
+        // strip encapsulating " added by json_encode(); additionally escape ', ignored by json_encode()
+        try
+        {
+            return strtr(mb_substr(json_encode($data, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1), ["'" => "\\'"]);
+        }
+        catch (\JsonException $e)
+        {
+            trigger_error(__METHOD__.' - '.$e->getMessage(), E_USER_WARNING);
+            return '';
+        }
     }
 
-    public static function defStatic($data)
+    public static function defStatic(array|string $data) : array|string
     {
         if (is_array($data))
         {
             foreach ($data as &$v)
-                $v = self::defStatic($v);
+                if ($v)
+                    $v = self::defStatic($v);
 
             return $data;
         }
 
+        if (empty($data))
+            return $data;
+
         return strtr($data, array(
-            '<script'    => '<scr"+"ipt',
-            'script>'    => 'scr"+"ipt>',
-            'HOST_URL'   => Cfg::get('HOST_URL'),
-            'STATIC_URL' => Cfg::get('STATIC_URL')
+            'HOST_URL'      => Cfg::get('HOST_URL'),
+            'STATIC_URL'    => Cfg::get('STATIC_URL'),
+            'NAME'          => Cfg::get('NAME'),
+            'NAME_SHORT'    => Cfg::get('NAME_SHORT'),
+            'CONTACT_EMAIL' => Cfg::get('CONTACT_EMAIL')
         ));
     }
 
@@ -893,24 +216,23 @@ abstract class Util
             return $data[$field.'_loc'.Lang::getLocale()->value];
 
         // locale not enUS; aowow-type localization available; add brackets if not silent
-        else if (Lang::getLocale() != Locale::EN && !empty($data[$field.'_loc0']))
+        if (Lang::getLocale() != Locale::EN && !empty($data[$field.'_loc0']))
             return $silent ? $data[$field.'_loc0'] : '['.$data[$field.'_loc0'].']';
 
         // locale not enUS; TC localization; add brackets if not silent
-        else if (Lang::getLocale() != Locale::EN && !empty($data[$field]))
+        if (Lang::getLocale() != Locale::EN && !empty($data[$field]))
             return $silent ? $data[$field] : '['.$data[$field].']';
 
         // locale enUS; TC localization; return normal
-        else if (Lang::getLocale() == Locale::EN && !empty($data[$field]))
+        if (Lang::getLocale() == Locale::EN && !empty($data[$field]))
             return $data[$field];
 
         // nothing to find; be empty
-        else
-            return '';
+        return '';
     }
 
     // for item and spells
-    public static function setRatingLevel(int $level, int $statId, int $val) : string
+    public static function setRatingLevel(int $level, int $statId, int $val, bool $interactive = false) : string
     {
         if (in_array($statId, [Stat::DEFENSE_RTG, Stat::DODGE_RTG, Stat::PARRY_RTG, Stat::BLOCK_RTG, Stat::RESILIENCE_RTG]) && $level < 34)
             $level = 34;
@@ -936,27 +258,33 @@ abstract class Util
         if (!in_array($statId, [Stat::DEFENSE_RTG, Stat::EXPERTISE_RTG]))
             $result .= '%';
 
-        return Lang::item('ratingString', [$statId, $result, $level]);
+        $result = Lang::item('ratingString', [$statId, $result, $level]);
+
+        return $interactive ? sprintf(self::$setRatingLevelString, $level, $statId, $val, $result) : $result;
     }
 
-    // default ucFirst doesn't convert UTF-8 chars
-    public static function ucFirst($str)
+    public static function ucFirst(string $str) : string
     {
-        $len   = mb_strlen($str) - 1;
-        $first = mb_substr($str, 0, 1);
-        $rest  = mb_substr($str, 1, $len);
-
-        return mb_strtoupper($first).$rest;
+        return mb_ucfirst($str);
     }
 
-    public static function ucWords($str)
+    public static function ucWords(string $str) : string
     {
         return mb_convert_case($str, MB_CASE_TITLE);
     }
 
-    public static function lower($str)
+    public static function lower(string $str) : string
     {
         return mb_strtolower($str);
+    }
+
+    public static function strrev(string $str) : string
+    {
+        $out = '';
+        for ($i = 1, $len = mb_strlen($str); $i <= $len; $i++)
+            $out .= mb_substr($str, -$i, 1);
+
+        return $out;
     }
 
     // doesn't handle scientific notation .. why would you input 3e3 for 3000..?
@@ -1027,7 +355,7 @@ abstract class Util
                 {
                     if (is_array($v))
                         $ref[$k] = [];
-                    else if (Util::checkNumeric($v))
+                    else if (is_numeric($v))
                         $ref[$k] = 0;
                     else
                         continue;
@@ -1035,20 +363,91 @@ abstract class Util
 
                 if (is_array($ref[$k]) && is_array($v))
                     Util::arraySumByKey($ref[$k], $v);
-                else if (Util::checkNumeric($ref[$k]) && Util::checkNumeric($v))
+                else if (is_numeric($ref[$k]) && is_numeric($v))
                     $ref[$k] += $v;
             }
         }
     }
 
-    public static function isValidEmail($email)
+    public static function createNumRange(int $min, int $max, ?string $delim = null, ?callable $callback = null) : string
     {
-        return preg_match('/^([a-z0-9._-]+)(\+[a-z0-9._-]+)?(@[a-z0-9.-]+\.[a-z]{2,4})$/i', $email);
+        if (!$min && !$max)
+            return '';
+
+        $callback ??= fn($x) => $x;
+        $_min = $callback($min);
+        $_max = $callback($max);
+
+        return $max > $min ? $_min . ($delim ?? Lang::game('valueDelim')) . $_max : $_min;
     }
 
-    public static function loadStaticFile($file, &$result, $localized = false)
+    public static function validateLogin(?string $val) : string
     {
-        $success = true;
+        if ($_ = self::validateEmail($val))
+            return $_;
+        if ($_ = self::validateUsername($val))
+            return $_;
+
+        return '';
+    }
+
+    public static function validateUsername(?string $name, ?int &$errCode = 0) : string
+    {
+        if (is_null($name) || $name === '')
+            return '';
+
+        $errCode   = 0;
+        $nameMatch = [];
+        [$min, $max, $pattern] = match(Cfg::get('ACC_AUTH_MODE'))
+        {
+            AUTH_MODE_SELF  => [4, 16, '/^[a-z0-9]{4,16}$/i'],
+            AUTH_MODE_REALM => [3, 32, '/^[^[:cntrl:]]+$/'],// i don't think TC has character requirements on the login..?
+            default         => [0,  0, '/^[^[:cntrl:]]+$/'] // external case with unknown requirements
+        };
+
+        if (($min && mb_strlen($name) < $min) || ($max && mb_strlen($name) > $max))
+            $errCode = 1;
+        else if ($pattern && !preg_match($pattern, trim(urldecode($name)), $nameMatch))
+            $errCode = 2;
+
+        return $errCode ? '' : ($nameMatch[0] ?: $name);
+    }
+
+    public static function validatePassword(?string $pass, ?int &$errCode = 0) : string
+    {
+        if (is_null($pass) || $pass === '')
+            return '';
+
+        $errCode   = 0;
+        $passMatch = '';
+        [$min, $max, $pattern] = match(Cfg::get('ACC_AUTH_MODE'))
+        {
+            AUTH_MODE_SELF  => [6, 0, '/^[^[:cntrl:]]+$/'],
+            AUTH_MODE_REALM => [0, 0, '/^[^[:cntrl:]]+$/'],
+            default         => [0, 0, '/^[^[:cntrl:]]+$/']
+        };
+
+        if (($min && mb_strlen($pass) < $min) || ($max && mb_strlen($pass) > $max))
+            $errCode = 1;
+        else if ($pattern && !preg_match($pattern, $pass, $passMatch))
+            $errCode = 2;
+
+        return $errCode ? '' : ($passMatch[0] ?: $pass);
+    }
+
+    public static function validateEmail(?string $email) : string
+    {
+        if (is_null($email) || $email === '')
+            return '';
+
+        if (preg_match('/^([a-z0-9._-]+)(\+[a-z0-9._-]+)?(@[a-z0-9.-]+\.[a-z]{2,4})$/i', urldecode(trim($email)), $m))
+            return $m[0];
+
+        return '';
+    }
+
+    public static function loadStaticFile(string $file, ?string &$result, bool $localized = false) : bool
+    {
         if ($localized)
         {
             if (file_exists('datasets/'.Lang::getLocale()->json().'/'.$file))
@@ -1056,20 +455,21 @@ abstract class Util
             else if (file_exists('datasets/enus/'.$file))
                 $result .= file_get_contents('datasets/enus/'.$file);
             else
-                $success = false;
+                return false;
         }
         else
         {
             if (file_exists('datasets/'.$file))
                 $result .= file_get_contents('datasets/'.$file);
             else
-                $success = false;
+                return false;
         }
 
-        return $success;
+        return true;
     }
 
-    public static function createHash($length = 40)         // just some random numbers for unsafe identification purpose
+    // just some random numbers for unsafe identification purpose
+    public static function createHash(int $length = 40) : string
     {
         static $seed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         $hash = '';
@@ -1110,7 +510,7 @@ abstract class Util
         return true;
     }
 
-    public static function gainSiteReputation($user, $action, $miscData = [])
+    public static function gainSiteReputation(int $user, int $action, array $miscData = []) : bool
     {
         if (!$user || !$action)
             return false;
@@ -1138,8 +538,8 @@ abstract class Util
                 if (empty($miscData['id']) || empty($miscData['voterId']))
                     return false;
 
-                DB::Aowow()->query(                         // delete old votes the user has cast
-                    'DELETE FROM ?_account_reputation WHERE sourceA = ?d AND sourceB = ?d AND userId = ?d AND action IN (?a)',
+                DB::Aowow()->qry(                         // delete old votes the user has cast
+                    'DELETE FROM ::account_reputation WHERE sourceA = %i AND sourceB = %i AND userId = %i AND action IN %in',
                     $miscData['id'],
                     $miscData['voterId'],
                     $user,
@@ -1150,13 +550,13 @@ abstract class Util
                 $x['sourceB'] = $miscData['voterId'];
                 $x['amount']  = $action == SITEREP_ACTION_UPVOTED ? Cfg::get('REP_REWARD_UPVOTED') : Cfg::get('REP_REWARD_DOWNVOTED');
                 break;
-            case SITEREP_ACTION_UPLOAD:
+            case SITEREP_ACTION_SUBMIT_SCREENSHOT:
+            case SITEREP_ACTION_SUGGEST_VIDEO:
                 if (empty($miscData['id']) || empty($miscData['what']))
                     return false;
 
                 $x['sourceA'] = $miscData['id'];            // screenshotId or videoId
-                $x['sourceB'] = $miscData['what'];          // screenshot:1 or video:NYD
-                $x['amount']  = Cfg::get('REP_REWARD_UPLOAD');
+                $x['amount']  = $action == SITEREP_ACTION_SUBMIT_SCREENSHOT ? Cfg::get('REP_REWARD_SUBMIT_SCREENSHOT') : Cfg::get('REP_REWARD_SUGGEST_VIDEO');
                 break;
             case SITEREP_ACTION_GOOD_REPORT:                // NYI
             case SITEREP_ACTION_BAD_REPORT:
@@ -1183,81 +583,45 @@ abstract class Util
                 break;
         }
 
-        $x = array_merge($x, array(
+        $x += array(
             'userId' => $user,
             'action' => $action,
-            'date'   => !empty($miscData['date']) ? $miscData['date'] : time()
-        ));
+            'date'   => $miscData['date'] ?? time()
+        );
 
-        return DB::Aowow()->query('INSERT IGNORE INTO ?_account_reputation (?#) VALUES (?a)', array_keys($x), array_values($x));
+        return DB::Aowow()->qry('INSERT IGNORE INTO ::account_reputation %v', $x);
     }
 
-    public static function sendNoCacheHeader()
-    {
-        header('Expires: Sat, 01 Jan 2000 01:00:00 GMT');
-        header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT');
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        header('Cache-Control: post-check=0, pre-check=0', false);
-        header('Pragma: no-cache');
-    }
-
-    public static function toJSON($data, $forceFlags = 0)
+    public static function toJSON(mixed $data, int $forceFlags = 0) : string
     {
         $flags = $forceFlags ?: (JSON_NUMERIC_CHECK | JSON_UNESCAPED_UNICODE);
 
         if (Cfg::get('DEBUG') && !$forceFlags)
             $flags |= JSON_PRETTY_PRINT;
 
-        $json = json_encode($data, $flags);
-
-        // handle strings prefixed with $ as js-variables
-        // literal: match everything (lazy) between first pair of unescaped double quotes. First character must be $.
-        $json = preg_replace_callback('/(?<!\\\\)"\$(.+?)(?<!\\\\)"/i', function($m) { return str_replace('\"', '"', $m[1]); }, $json);
-
-        return $json;
-    }
-
-    public static function createSqlBatchInsert(array $data) : array
-    {
-        $nRows  = 100;
-        $nItems = count(reset($data));
-        $result = [];
-        $buff   = [];
-
-        if (!count($data))
-            return [];
-
-        foreach ($data as $d)
+        try
         {
-            if (count($d) != $nItems)
-                return [];
-
-            $d = array_map(fn($x) => $x === null ? 'NULL' : DB::Aowow()->escape($x), $d);
-
-            $buff[] = implode(',', $d);
-
-            if (count($buff) >= $nRows)
-            {
-                $result[] = '('.implode('),(', $buff).')';
-                $buff = [];
-            }
+            // handle strings prefixed with $ as js-variables
+            // literal: match everything (lazy) between first pair of unescaped double quotes. First character must be $.
+            return preg_replace_callback('/(?<!\\\\)"\$(.+?)(?<!\\\\)"/i', fn($m) => str_replace('\"', '"', $m[1]), json_encode($data, $flags | JSON_THROW_ON_ERROR)) ?? '';
         }
-
-        if ($buff)
-            $result[] = '('.implode('),(', $buff).')';
-
-        return $result;
+        catch (\JsonException $e)
+        {
+            trigger_error(__METHOD__.' - '.$e->getMessage(), E_USER_WARNING);
+            return '';
+        }
     }
+
 
     /*****************/
     /* file handling */
     /*****************/
 
-    public static function writeFile($file, $content)
+    public static function writeFile(string $file, string $content) : bool
     {
         $success = false;
 
-        $parentDir = mb_substr($file, 0, mb_strrpos($file, '/'));
+        $parentDir = mb_substr($file, 0, mb_strrpos($file, DIRECTORY_SEPARATOR));
         if (!self::writeDir($parentDir))
             return false;
 
@@ -1266,12 +630,12 @@ abstract class Util
             if (fWrite($handle, $content))
                 $success = true;
             else
-                trigger_error('could not write to file', E_USER_ERROR);
+                trigger_error('could not write to file', E_USER_WARNING);
 
             fClose($handle);
         }
         else
-            trigger_error('could not create file', E_USER_ERROR);
+            trigger_error('could not create file', E_USER_WARNING);
 
         if ($success)
             @chmod($file, self::FILE_ACCESS);
@@ -1288,7 +652,7 @@ abstract class Util
         if ($exist)
         {
             if (fileperms($dir) != self::DIR_ACCESS && !@chmod($dir, self::DIR_ACCESS))
-                trigger_error(CLI::bold($dir) . ' may be inaccessible to the web service.', E_USER_WARNING);
+                trigger_error($dir . ' may be inaccessible to the web service.', E_USER_WARNING);
 
             return is_writable($dir);
         }
@@ -1302,7 +666,7 @@ abstract class Util
         if (@mkdir($dir, self::DIR_ACCESS, true))
             return true;
 
-        trigger_error('could not create directory', E_USER_ERROR);
+        trigger_error('could not create directory', E_USER_WARNING);
         return false;
     }
 
@@ -1319,70 +683,44 @@ abstract class Util
         $score = $itemLevel;
 
         // quality mod
-        switch ($quality)
+        $score *= match ($quality)
         {
-            case ITEM_QUALITY_POOR:
-                $score = 0;                                 // guessed as crap
-                break;
-            case ITEM_QUALITY_NORMAL:
-                $score = 0;                                 // guessed as crap
-                break;
-            case ITEM_QUALITY_UNCOMMON:
-                $score /= 2.0;
-                break;
-            case ITEM_QUALITY_RARE:
-                $score /= 1.8;
-                break;
-            case ITEM_QUALITY_EPIC:
-                $score /= 1.2;
-                break;
-            case ITEM_QUALITY_LEGENDARY:
-                $score /= 1;
-                break;
-            case ITEM_QUALITY_HEIRLOOM:                     // actual calculation in javascript .. still uses this as some sort of factor..?
-                break;
-            case ITEM_QUALITY_ARTIFACT:
-                break;
-        }
+            ITEM_QUALITY_POOR,
+            ITEM_QUALITY_NORMAL    => 0,                    // guessed as crap
+            ITEM_QUALITY_UNCOMMON  => 1 / 2.0,
+            ITEM_QUALITY_RARE      => 1 / 1.8,
+            ITEM_QUALITY_EPIC      => 1 / 1.2,
+            ITEM_QUALITY_LEGENDARY => 1 / 1,
+            ITEM_QUALITY_HEIRLOOM,
+            ITEM_QUALITY_ARTIFACT  => 1                     // actual calculation in javascript .. still uses this as some sort of factor..?
+        };
 
-        switch ($slot)
+        // slot mod
+        $score *= match ($slot)
         {
-            case INVTYPE_WEAPON:
-            case INVTYPE_WEAPONMAINHAND:
-            case INVTYPE_WEAPONOFFHAND:
-                $score *= 27/64;
-                break;
-            case INVTYPE_SHIELD:
-            case INVTYPE_HOLDABLE:
-                $score *= 9/16;
-                break;
-            case INVTYPE_HEAD:
-            case INVTYPE_CHEST:
-            case INVTYPE_LEGS:
-            case INVTYPE_2HWEAPON:
-                $score *= 1.0;
-                break;
-            case INVTYPE_SHOULDERS:
-            case INVTYPE_HANDS:
-            case INVTYPE_WAIST:
-            case INVTYPE_FEET:
-                $score *= 3/4;
-                break;
-            case INVTYPE_WRISTS:
-            case INVTYPE_NECK:
-            case INVTYPE_CLOAK:
-            case INVTYPE_FINGER:
-            case INVTYPE_TRINKET:
-                $score *= 9/16;
-                break;
-            case INVTYPE_THROWN:
-            case INVTYPE_RANGED:
-            case INVTYPE_RELIC:
-                $score *= 81/256;
-                break;
-            default:
-                $score *= 0.0;
-        }
+            INVTYPE_WEAPON,
+            INVTYPE_WEAPONMAINHAND,
+            INVTYPE_WEAPONOFFHAND   => 27 / 64,
+            INVTYPE_SHIELD,
+            INVTYPE_HOLDABLE        => 9 / 16,
+            INVTYPE_HEAD,
+            INVTYPE_CHEST,
+            INVTYPE_LEGS,
+            INVTYPE_2HWEAPON        => 1,
+            INVTYPE_SHOULDERS,
+            INVTYPE_HANDS,
+            INVTYPE_WAIST,
+            INVTYPE_FEET            => 3 / 4,
+            INVTYPE_WRISTS,
+            INVTYPE_NECK,
+            INVTYPE_CLOAK,
+            INVTYPE_FINGER,
+            INVTYPE_TRINKET         => 9 / 16,
+            INVTYPE_THROWN,
+            INVTYPE_RANGED,
+            INVTYPE_RELIC           => 81 / 256,
+            default                 => 0
+        };
 
         // subtract sockets
         if ($nSockets)
@@ -1394,14 +732,13 @@ abstract class Util
                 $score -= $nSockets * self::GEM_SCORE_BASE_BC;
         }
 
-        return round($score, 4);
+        return max(0, round($score, 4));
     }
 
     public static function getGemScore(int $itemLevel, int $quality, bool $profSpec = false, int $itemId = 0) : float
     {
         // prepare score-lookup
-        if (empty(self::$perfectGems))
-            self::$perfectGems = DB::World()->selectCol('SELECT perfectItemType FROM skill_perfect_item_template WHERE requiredSpecialization = ?d', 55534);
+        self::$perfectGems ??= (DB::World()->selectCol('SELECT `perfectItemType` FROM skill_perfect_item_template WHERE `requiredSpecialization` = %i', 55534) ?: []);
 
         // epic - WotLK - increased stats / profession specific (Dragon's Eyes)
         if ($profSpec)
@@ -1443,10 +780,7 @@ abstract class Util
 
     public static function getEnchantmentScore(int $itemLevel, int $quality, bool $profSpec = false, int $idOverride = 0) : float
     {
-        if ($itemLevel < 0)                                 // can this even happen?
-            $itemLevel = 0;
-
-        // some hardcoded values, that defy lookups (cheaper but not skillbound profession versions of spell threads, leg armor)
+        // some hardcoded values that defy lookups (cheaper but not skillbound profession versions of spell threads, leg armor)
         if (in_array($idOverride, [3327, 3328, 3872, 3873]))
             return 20.0;
 
@@ -1454,30 +788,22 @@ abstract class Util
             return 40.0;
 
         // other than the constraints (0 - 20 points; 40 for profession perks), everything in here is guesswork
-        $score = min($itemLevel, 80);
+        $score = clamp($itemLevel, 0, 80);
 
-        switch ($quality)
+        $score /= match ($quality)
         {
-            case ITEM_QUALITY_HEIRLOOM:                 // because i say so!
-                $score = 20.0;
-                break;
-            case ITEM_QUALITY_RARE:
-                $score /= 4.8;
-                break;
-            case ITEM_QUALITY_UNCOMMON:
-                $score /= 6.4;
-                break;
-            case ITEM_QUALITY_NORMAL:
-                $score /= 10.0;
-                break;
-            default:
-                $score /= 4.0;
-        }
+            ITEM_QUALITY_NORMAL   => 10.0,
+            ITEM_QUALITY_UNCOMMON => 6.4,
+            ITEM_QUALITY_RARE     => 4.8,
+            ITEM_QUALITY_EPIC,
+            ITEM_QUALITY_HEIRLOOM => 4.0,                   // heirloom is a guess, same as epic because effect amount is the same
+            default               => 1000000                // functionally: set 0
+        };
 
         return round($score, 4);
     }
 
-    public static function fixWeaponScores($class, $talents, $mainHand, $offHand)
+    public static function fixWeaponScores(int $class, array $talents, array $mainHand, array $offHand) : array
     {
         $mh = 1;
         $oh = 1;
@@ -1527,7 +853,7 @@ abstract class Util
     }
 
     // orientation is 2*M_PI for a full circle, increasing counterclockwise
-    public static function O2Deg($o)
+    public static function O2Deg(float $o) : array
     {
         // orientation values can exceed boundaries (for whatever reason)
         while ($o < 0)
@@ -1563,23 +889,65 @@ abstract class Util
     public static function mask2bits(int $bitmask, int $offset = 0) : array
     {
         $bits = [];
-        $i    = 0;
-        while ($bitmask)
-        {
-            if ($bitmask & (1 << $i))
-            {
-                $bitmask &= ~(1 << $i);
-                $bits[] = ($i + $offset);
-            }
-            $i++;
-        }
+        for ($i = 0; $bitmask; ++$i, $bitmask >>= 1)
+            if ($bitmask & 1)
+                $bits[$i + $offset] = $i + $offset;
 
         return $bits;
     }
 
+    public static function indexBitBlob(string $bitBlob, int $blobSize = 32) : array
+    {
+        $indizes = [];
+        $blocks  = explode(' ', trim($bitBlob));
+        for ($i = 0; $i < count($blocks); $i++)
+            for ($j = 0; $j < $blobSize; $j++)
+                if ($blocks[$i] & (1 << $j))
+                    $indizes[] = $j + ($i * $blobSize);
+
+        return $indizes;
+    }
+
+    public static function toString(mixed $var) : string
+    {
+        if (is_array($var))
+            return '[' . implode(', ', array_map(self::toString(...), $var)) . ']';
+
+        if (is_object($var))
+        {
+         // hm, respect object stringability?
+         // if ($var instanceof Stringable)
+         //     return (string)$var;
+
+            $buff = [];
+            foreach ($var as $k => $v)
+                $buff[] = $k.':'.self::toString($v);
+
+            return '{' . implode(', ', $buff) . '}';
+        }
+
+        return (string)$var;
+    }
+
+    public static function nodeAttributes(?array $attribs) : string
+    {
+        if (!$attribs)
+            return '';
+
+        return array_reduce(array_keys($attribs), fn($carry, $name) => $carry . match(gettype($attribs[$name]))
+            {
+                'boolean'  => ' ' . $attribs[$name] ? $name : '',
+                'integer',
+                'double'   => ' ' . $name . '="' . $attribs[$name] . '"',
+                'string'   => ' ' . $name . '="' . self::htmlEscape($attribs[$name]) . '"',
+                'array'    => ' ' . $name . '="' . implode(' ', self::htmlEscape($attribs[$name])) . '"',
+                default    => ''
+            }, '');
+    }
+
     public static function buildPosFixMenu(int $mapId, float $posX, float $posY, int $type, int $guid, int $parentArea = 0, int $parentFloor = 0) : array
     {
-        $points = Game::worldPosToZonePos($mapId, $posX, $posY);
+        $points = WorldPosition::toZonePos($mapId, $posX, $posY);
         if (!$points || count($points) < 2)
             return [];
 
@@ -1616,491 +984,58 @@ abstract class Util
 
         return array_values($menu);
     }
-}
 
-
-abstract class Type
-{
-    public const NPC =                          1;
-    public const OBJECT =                       2;
-    public const ITEM =                         3;
-    public const ITEMSET =                      4;
-    public const QUEST =                        5;
-    public const SPELL =                        6;
-    public const ZONE =                         7;
-    public const FACTION =                      8;
-    public const PET =                          9;
-    public const ACHIEVEMENT =                 10;
-    public const TITLE =                       11;
-    public const WORLDEVENT =                  12;
-    public const CHR_CLASS =                   13;
-    public const CHR_RACE =                    14;
-    public const SKILL =                       15;
-    public const STATISTIC =                   16;
-    public const CURRENCY =                    17;
-    //           PROJECT =                     18;
-    public const SOUND =                       19;
-    //           BUILDING =                    20;
-    //           FOLLOWER =                    21;
-    //           MISSION_ABILITY =             22;
-    //           MISSION =                     23;
-    //           SHIP   =                      25;
-    //           THREAT =                      26;
-    //           RESOURCE =                    27;
-    //           CHAMPION =                    28;
-    public const ICON =                        29;
-    //           ORDER_ADVANCEMENT =           30;
-    //           FOLLOWER_ALLIANCE =           31;
-    //           FOLLOWER_HORDE =              32;
-    //           SHIP_ALLIANCE =               33;
-    //           SHIP_HORDE =                  34;
-    //           CHAMPION_ALLIANCE =           35;
-    //           CHAMPION_HORDE =              36;
-    //           TRANSMOG_ITEM =               37;
-    //           BFA_CHAMPION =                38;
-    //           BFA_CHAMPION_ALLIANCE =       39;
-    //           AFFIX =                       40;
-    //           BFA_CHAMPION_HORDE =          41;
-    //           AZERITE_ESSENCE_POWER =       42;
-    //           AZERITE_ESSENCE =             43;
-    //           STORYLINE =                   44;
-    //           ADVENTURE_COMBATANT_ABILITY = 46;
-    //           ENCOUNTER =                   47;
-    //           COVENANT =                    48;
-    //           SOULBIND =                    49;
-    //           DI_ITEM =                     50;
-    //           GATHERER_SCREENSHOT =         91;
-    //           GATHERER_GUIDE_IMAGE =        98;
-    public const PROFILE =                    100;
-    // our own things
-    public const GUILD =                      101;
-    //           TRANSMOG_SET =               101;          // future conflict inc.
-    public const ARENA_TEAM =                 102;
-    //           OUTFIT =                     110;
-    //           GEAR_SET =                   111;
-    //           GATHERER_LISTVIEW =          158;
-    //           GATHERER_SURVEY_COVENANTS =  161;
-    //           NEWS_POST =                  162;
-    //           BATTLE_PET_ABILITY =         200;
-    public const GUIDE =                      300;          // should have been 100, but conflicts with old version of Profile/List
-    public const USER =                       500;
-    public const EMOTE =                      501;
-    public const ENCHANTMENT =                502;
-    public const AREATRIGGER =                503;
-    public const MAIL =                       504;
-    // Blizzard API things
-    //           MOUNT =                    -1000;
-    //           RECIPE =                   -1001;
-    //           BATTLE_PET =               -1002;
-
-    public const FLAG_NONE              = 0x0;
-    public const FLAG_RANDOM_SEARCHABLE = 0x1;
- /* public const FLAG_SEARCHABLE        = 0x2 general search? */
-
-    public const IDX_LIST_OBJ = 0;
-    public const IDX_FILE_STR = 1;
-    public const IDX_JSG_TPL  = 2;
-    public const IDX_FLAGS    = 3;
-
-    private static /* array */ $data = array(
-        self::NPC         => ['CreatureList',    'npc',         'g_npcs',              0x1],
-        self::OBJECT      => ['GameObjectList',  'object',      'g_objects',           0x1],
-        self::ITEM        => ['ItemList',        'item',        'g_items',             0x1],
-        self::ITEMSET     => ['ItemsetList',     'itemset',     'g_itemsets',          0x1],
-        self::QUEST       => ['QuestList',       'quest',       'g_quests',            0x1],
-        self::SPELL       => ['SpellList',       'spell',       'g_spells',            0x1],
-        self::ZONE        => ['ZoneList',        'zone',        'g_gatheredzones',     0x1],
-        self::FACTION     => ['FactionList',     'faction',     'g_factions',          0x1],
-        self::PET         => ['PetList',         'pet',         'g_pets',              0x1],
-        self::ACHIEVEMENT => ['AchievementList', 'achievement', 'g_achievements',      0x1],
-        self::TITLE       => ['TitleList',       'title',       'g_titles',            0x1],
-        self::WORLDEVENT  => ['WorldEventList',  'event',       'g_holidays',          0x1],
-        self::CHR_CLASS   => ['CharClassList',   'class',       'g_classes',           0x1],
-        self::CHR_RACE    => ['CharRaceList',    'race',        'g_races',             0x1],
-        self::SKILL       => ['SkillList',       'skill',       'g_skills',            0x1],
-        self::STATISTIC   => ['AchievementList', 'achievement', 'g_achievements',      0x0], // alias for achievements; exists only for Markup
-        self::CURRENCY    => ['CurrencyList',    'currency',    'g_gatheredcurrencies',0x1],
-        self::SOUND       => ['SoundList',       'sound',       'g_sounds',            0x1],
-        self::ICON        => ['IconList',        'icon',        'g_icons',             0x1],
-        self::GUIDE       => ['GuideList',       'guide',       '',                    0x0],
-        self::PROFILE     => ['ProfileList',     '',            '',                    0x0], // x - not known in javascript
-        self::GUILD       => ['GuildList',       '',            '',                    0x0], // x
-        self::ARENA_TEAM  => ['ArenaTeamList',   '',            '',                    0x0], // x
-        self::USER        => ['UserList',        'user',        'g_users',             0x0], // x
-        self::EMOTE       => ['EmoteList',       'emote',       'g_emotes',            0x1],
-        self::ENCHANTMENT => ['EnchantmentList', 'enchantment', 'g_enchantments',      0x1],
-        self::AREATRIGGER => ['AreatriggerList', 'areatrigger', '',                    0x0],
-        self::MAIL        => ['MailList',        'mail',        '',                    0x1]
-    );
-
-
-    /********************/
-    /* Field Operations */
-    /********************/
-
-    public static function newList(int $type, array $conditions = []) : ?BaseType
+    public static function sendMail(string $email, string $tplFile, array $vars = [], int $expiration = 0) : bool
     {
-        if (!self::exists($type))
-            return null;
-
-        return new self::$data[$type][self::IDX_LIST_OBJ]($conditions);
-    }
-
-    public static function getFileString(int $type) : string
-    {
-        if (!self::exists($type))
-            return '';
-
-        return self::$data[$type][self::IDX_FILE_STR];
-    }
-
-    public static function getJSGlobalString(int $type) : string
-    {
-        if (!self::exists($type))
-            return '';
-
-        return self::$data[$type][self::IDX_JSG_TPL];
-    }
-
-    public static function getJSGlobalTemplate(int $type) : array
-    {
-        if (!self::exists($type) || !self::$data[$type][self::IDX_JSG_TPL])
-            return [];
-
-            // [key, [data], [extraData]]
-        return [self::$data[$type][self::IDX_JSG_TPL], [], []];
-    }
-
-    public static function checkClassAttrib(int $type, string $attr, ?int $attrVal = null) : bool
-    {
-        if (!self::exists($type))
+        if (!self::validateEmail($email))
             return false;
 
-        return isset((self::$data[$type][self::IDX_LIST_OBJ])::$$attr) && ($attrVal === null || ((self::$data[$type][self::IDX_LIST_OBJ])::$$attr & $attrVal));
-    }
-
-    public static function getClassAttrib(int $type, string $attr) : mixed
-    {
-        if (!self::exists($type))
-            return null;
-
-        return (self::$data[$type][self::IDX_LIST_OBJ])::$$attr ?? null;
-    }
-
-    public static function exists(int $type) : bool
-    {
-        return !empty(self::$data[$type]);
-    }
-
-    public static function getIndexFrom(int $idx, string $match) : int
-    {
-        $i = array_search($match, array_column(self::$data, $idx));
-        if ($i === false)
-            return 0;
-
-        return array_keys(self::$data)[$i];
-    }
-
-
-    /*********************/
-    /* Column Operations */
-    /*********************/
-
-    public static function getClassesFor(int $flags = 0x0, string $attr = '', ?int $attrVal = null) : array
-    {
-        $x = [];
-        foreach (self::$data as $k => [$o, , , $f])
-            if ($o && (!$flags || $flags & $f))
-                if (!$attr || self::checkClassAttrib($k, $attr, $attrVal))
-                    $x[$k] = $o;
-
-        return $x;
-    }
-
-    public static function getFileStringsFor(int $flags = 0x0) : array
-    {
-        $x = [];
-        foreach (self::$data as $k => [, $s, , $f])
-            if ($s && (!$flags || $flags & $f))
-                $x[$k] = $s;
-
-        return $x;
-    }
-
-    public static function getJSGTemplatesFor(int $flags = 0x0) : array
-    {
-        $x = [];
-        foreach (self::$data as $k => [, , $a, $f])
-            if ($a && (!$flags || $flags & $f))
-                $x[$k] = $a;
-
-        return $x;
-    }
-}
-
-
-class Report
-{
-    public const MODE_GENERAL         = 0;
-    public const MODE_COMMENT         = 1;
-    public const MODE_FORUM_POST      = 2;
-    public const MODE_SCREENSHOT      = 3;
-    public const MODE_CHARACTER       = 4;
-    public const MODE_VIDEO           = 5;
-    public const MODE_GUIDE           = 6;
-
-    public const GEN_FEEDBACK         = 1;
-    public const GEN_BUG_REPORT       = 2;
-    public const GEN_TYPO_TRANSLATION = 3;
-    public const GEN_OP_ADVERTISING   = 4;
-    public const GEN_OP_PARTNERSHIP   = 5;
-    public const GEN_PRESS_INQUIRY    = 6;
-    public const GEN_MISCELLANEOUS    = 7;
-    public const GEN_MISINFORMATION   = 8;
-    public const CO_ADVERTISING       = 15;
-    public const CO_INACCURATE        = 16;
-    public const CO_OUT_OF_DATE       = 17;
-    public const CO_SPAM              = 18;
-    public const CO_INAPPROPRIATE     = 19;
-    public const CO_MISCELLANEOUS     = 20;
-    public const FO_ADVERTISING       = 30;
-    public const FO_AVATAR            = 31;
-    public const FO_INACCURATE        = 32;
-    public const FO_OUT_OF_DATE       = 33;
-    public const FO_SPAM              = 34;
-    public const FO_STICKY_REQUEST    = 35;
-    public const FO_INAPPROPRIATE     = 36;
-    public const FO_MISCELLANEOUS     = 37;
-    public const SS_INACCURATE        = 45;
-    public const SS_OUT_OF_DATE       = 46;
-    public const SS_INAPPROPRIATE     = 47;
-    public const SS_MISCELLANEOUS     = 48;
-    public const PR_INACCURATE_DATA   = 60;
-    public const PR_MISCELLANEOUS     = 61;
-    public const VI_INACCURATE        = 45;
-    public const VI_OUT_OF_DATE       = 46;
-    public const VI_INAPPROPRIATE     = 47;
-    public const VI_MISCELLANEOUS     = 48;
-    public const AR_INACCURATE        = 45;
-    public const AR_OUT_OF_DATE       = 46;
-    public const AR_MISCELLANEOUS     = 48;
-
-    private array $context = array(
-        self::MODE_GENERAL => array(
-            self::GEN_FEEDBACK         => true,
-            self::GEN_BUG_REPORT       => true,
-            self::GEN_TYPO_TRANSLATION => true,
-            self::GEN_OP_ADVERTISING   => true,
-            self::GEN_OP_PARTNERSHIP   => true,
-            self::GEN_PRESS_INQUIRY    => true,
-            self::GEN_MISCELLANEOUS    => true,
-            self::GEN_MISINFORMATION   => true
-        ),
-        self::MODE_COMMENT => array(
-            self::CO_ADVERTISING   => U_GROUP_MODERATOR,
-            self::CO_INACCURATE    => true,
-            self::CO_OUT_OF_DATE   => true,
-            self::CO_SPAM          => U_GROUP_MODERATOR,
-            self::CO_INAPPROPRIATE => U_GROUP_MODERATOR,
-            self::CO_MISCELLANEOUS => U_GROUP_MODERATOR
-        ),
-        self::MODE_FORUM_POST => array(
-            self::FO_ADVERTISING    => U_GROUP_MODERATOR,
-            self::FO_AVATAR         => true,
-            self::FO_INACCURATE     => true,
-            self::FO_OUT_OF_DATE    => U_GROUP_MODERATOR,
-            self::FO_SPAM           => U_GROUP_MODERATOR,
-            self::FO_STICKY_REQUEST => U_GROUP_MODERATOR,
-            self::FO_INAPPROPRIATE  => U_GROUP_MODERATOR
-        ),
-        self::MODE_SCREENSHOT => array(
-            self::SS_INACCURATE    => true,
-            self::SS_OUT_OF_DATE   => true,
-            self::SS_INAPPROPRIATE => U_GROUP_MODERATOR,
-            self::SS_MISCELLANEOUS => U_GROUP_MODERATOR
-        ),
-        self::MODE_CHARACTER => array(
-            self::PR_INACCURATE_DATA => true,
-            self::PR_MISCELLANEOUS   => true
-        ),
-        self::MODE_VIDEO => array(
-            self::VI_INACCURATE    => true,
-            self::VI_OUT_OF_DATE   => true,
-            self::VI_INAPPROPRIATE => U_GROUP_MODERATOR,
-            self::VI_MISCELLANEOUS => U_GROUP_MODERATOR
-        ),
-        self::MODE_GUIDE => array(
-            self::AR_INACCURATE    => true,
-            self::AR_OUT_OF_DATE   => true,
-            self::AR_MISCELLANEOUS => true
-        )
-    );
-
-    private const ERR_NONE             = 0;                 // aka: success
-    private const ERR_INVALID_CAPTCHA  = 1;                 // captcha not in use
-    private const ERR_DESC_TOO_LONG    = 2;
-    private const ERR_NO_DESC          = 3;
-    private const ERR_ALREADY_REPORTED = 7;
-    private const ERR_MISCELLANEOUS    = -1;
-
-    public  const STATUS_OPEN           = 0;
-    public  const STATUS_ASSIGNED       = 1;
-    public  const STATUS_CLOSED_WONTFIX = 2;
-    public  const STATUS_CLOSED_SOLVED  = 3;
-
-    private int $errorCode = self::ERR_NONE;
-
-
-    public function __construct(private int $mode, private int $reason, private ?int $subject = 0)
-    {
-        if ($mode < 0 || $reason <= 0)
-        {
-            trigger_error('Report - malformed contact request received', E_USER_ERROR);
-            $this->errorCode = self::ERR_MISCELLANEOUS;
-            return;
-        }
-
-        if (!isset($this->context[$mode][$reason]))
-        {
-            trigger_error('Report - report has invalid context (mode:'.$mode.' / reason:'.$reason.')', E_USER_ERROR);
-            $this->errorCode = self::ERR_MISCELLANEOUS;
-            return;
-        }
-
-        if (!User::$id && !User::$ip)
-        {
-            trigger_error('Report - could not determine IP for anonymous user', E_USER_ERROR);
-            $this->errorCode = self::ERR_MISCELLANEOUS;
-            return;
-        }
-
-        $this->subject ??= 0;                               // 0 for utility, tools and misc pages?
-    }
-
-    private function checkTargetContext() : int
-    {
-        // check already reported
-        $field = User::$id ? 'userId' : 'ip';
-        if (DB::Aowow()->selectCell('SELECT 1 FROM ?_reports WHERE `mode` = ?d AND `reason`= ?d AND `subject` = ?d AND ?# = ?', $this->mode, $this->reason, $this->subject, $field, User::$id ?: User::$ip))
-            return self::ERR_ALREADY_REPORTED;
-
-        // check targeted post/postOwner staff status
-        $ctxCheck = $this->context[$this->mode][$this->reason];
-        if (is_int($ctxCheck))
-        {
-            $roles = User::$groups;
-            if ($this->mode == self::MODE_COMMENT)
-                $roles = DB::Aowow()->selectCell('SELECT `roles` FROM ?_comments WHERE `id` = ?d', $this->subject);
-        //  else if if ($this->mode == self::MODE_FORUM_POST)
-        //      $roles = DB::Aowow()->selectCell('SELECT `roles` FROM ?_forum_posts WHERE `id` = ?d', $this->subject);
-
-            return $roles & $ctxCheck ? self::ERR_NONE : self::ERR_MISCELLANEOUS;
-        }
+        $template = '';
+        if (file_exists('template/mails/'.$tplFile.'_'.User::$preferedLoc->value.'.tpl'))
+            $template = file_get_contents('template/mails/'.$tplFile.'_'.User::$preferedLoc->value.'.tpl');
         else
-            return $ctxCheck ? self::ERR_NONE : self::ERR_MISCELLANEOUS;
-
-        // Forum not in use, else:
-        //  check post owner
-        //      User::$id == post.op && !post.sticky;
-        //  check user custom avatar
-        //      g_users[post.user].avatar == 2 && (post.roles & U_GROUP_MODERATOR) == 0
-    }
-
-    public function create(string $desc, ?string $userAgent = null, ?string $appName = null, ?string $pageUrl = null, ?string $relUrl = null, ?string $email = null) : bool
-    {
-        if ($this->errorCode)
-            return false;
-
-        if (!$desc)
         {
-            $this->errorCode = self::ERR_NO_DESC;
+            foreach (Locale::cases() as $l)
+            {
+                if (!$l->validate() || !file_exists('template/mails/'.$tplFile.'_'.$l->value.'.tpl'))
+                    continue;
+
+                $template = file_get_contents('template/mails/'.$tplFile.'_'.$l->value.'.tpl');
+                break;
+            }
+        }
+
+        if (!$template)
+        {
+            trigger_error('Util::SendMail() - mail template not found: '.$tplFile, E_USER_WARNING);
             return false;
         }
 
-        if (mb_strlen($desc) > 500)
+        [, $subject, $body] = explode("\n", $template, 3);
+
+        $body = Util::defStatic($body);
+
+        if ($expiration)
         {
-            $this->errorCode = self::ERR_DESC_TOO_LONG;
-            return false;
+            $vars += array_fill(0, 9, null);                // vsprintf requires all unused indizes to also be set...
+            $vars[9] = DateTime::formatTimeElapsed($expiration * 1000, 0);
         }
 
-        if($err = $this->checkTargetContext())
+        if ($vars)
+            $body = vsprintf($body, $vars);
+
+        $subject = Cfg::get('NAME_SHORT').Lang::main('colon') . $subject;
+        $header  = 'From: '         . Cfg::get('CONTACT_EMAIL') . "\n" .
+                   'Reply-To: '     . Cfg::get('CONTACT_EMAIL') . "\n" .
+                   'X-Mailer: PHP/' . phpversion();
+
+        if (Cfg::get('DEBUG') >= LOG_LEVEL_INFO)
         {
-            $this->errorCode = $err;
-            return false;
-        }
-
-        $update = array(
-            'userId'      => User::$id,
-            'createDate'  => time(),
-            'mode'        => $this->mode,
-            'reason'      => $this->reason,
-            'subject'     => $this->subject,
-            'ip'          => User::$ip,
-            'description' => $desc,
-            'userAgent'   => $userAgent ?: $_SERVER['HTTP_USER_AGENT'],
-            'appName'     => $appName ?: (get_browser(null, true)['browser'] ?: '')
-        );
-
-        if ($pageUrl)
-            $update['url'] = $pageUrl;
-
-        if ($relUrl)
-            $update['relatedurl'] = $relUrl;
-
-        if ($email)
-            $update['email'] = $email;
-
-        return DB::Aowow()->query('INSERT INTO ?_reports (?#) VALUES (?a)', array_keys($update), array_values($update));
-    }
-
-    public function getSimilar(int ...$status) : array
-    {
-        if ($this->errorCode)
-            return [];
-
-        foreach ($status as &$s)
-            if ($s < self::STATUS_OPEN || $s > self::STATUS_CLOSED_SOLVED)
-                unset($s);
-
-        return DB::Aowow()->select('SELECT `id` AS ARRAY_KEY, r.* FROM ?_reports r WHERE {`status` IN (?a) AND }`mode` = ?d AND `reason` = ?d AND `subject` = ?d',
-            $status ?: DBSIMPLE_SKIP, $this->mode, $this->reason, $this->subject);
-    }
-
-    public function close(int $closeStatus, bool $inclAssigned = false) : bool
-    {
-        if ($closeStatus != self::STATUS_CLOSED_SOLVED && $closeStatus != self::STATUS_CLOSED_WONTFIX)
-            return false;
-
-        if (!User::isInGroup(U_GROUP_ADMIN | U_GROUP_BUREAU | U_GROUP_MOD))
-            return false;
-
-        $fromStatus = [self::STATUS_OPEN];
-        if ($inclAssigned)
-            $fromStatus[] = self::STATUS_ASSIGNED;
-
-        if ($reports = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `userId` FROM ?_reports WHERE `status` IN (?a) AND `mode` = ?d AND `reason` = ?d AND `subject` = ?d',
-            $fromStatus, $this->mode, $this->reason, $this->subject))
-        {
-            DB::Aowow()->query('UPDATE ?_reports SET `status` = ?d, `assigned` = 0 WHERE `id` IN (?a)', $closeStatus, array_keys($reports));
-
-            foreach ($reports as $rId => $uId)
-                Util::gainSiteReputation($uId, $closeStatus == self::STATUS_CLOSED_SOLVED ? SITEREP_ACTION_GOOD_REPORT : SITEREP_ACTION_BAD_REPORT, ['id' => $rId]);
-
+            Util::addNote("Redirected from Util::sendMail:\n\nTo: " . $email . "\n\nSubject: " . $subject . "\n\n" . $body, U_GROUP_NONE, LOG_LEVEL_INFO);
             return true;
         }
 
-        return false;
-    }
-
-    public function reopen(int $assignedTo = 0) : bool
-    {
-        // assignedTo = 0 ? status = STATUS_OPEN : status = STATUS_ASSIGNED, userId = assignedTo
-        return false;
-    }
-
-    public function getError() : int
-    {
-        return $this->errorCode;
+        return mail($email, $subject, $body, $header);
     }
 }
 

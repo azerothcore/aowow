@@ -893,17 +893,14 @@ function Profiler() {
             _divMessage.style.display = '';
             _divMessage.style.backgroundImage = 'none';
         }
-        // can't have javascript:; hrefs all over the place with an onbeforeunload on IE
-        if (!$WH.Browser.ie) {
-            window.onbeforeunload = (saved ? null : function (e) {
-                return LANG.message_savebeforeexit;
-            });
-        }
+        window.onbeforeunload = (saved ? null : function (e) {
+            return LANG.message_savebeforeexit;
+        });
     }
 
     function _updateDefaultIcon() {
         var icon = $WH.g_getProfileIcon(_profile.race, _profile.classs, _profile.gender, _profile.level, 0, 'large');
-        // aowow - and another bugged icon request
+        // aowow - see profile=avatar endpoint for explanation
         // var icon = $WH.g_getProfileIcon(_profile.race, _profile.classs, _profile.gender, _profile.level, _profile.source, 'large');
 
         if (!_profile.icon) {
@@ -1124,9 +1121,7 @@ function Profiler() {
                   a = $WH.ce('a')
 
             var toggleAura = function (spell, td, e) {
-                e = $WH.$E(e);
-
-                if (e._button != 3 && !e.shiftKey && !e.ctrlKey)
+                if (e.button != 2 && !e.shiftKey && !e.ctrlKey)
                     return true;
 
                 if (td.className == 'q1') {
@@ -1156,7 +1151,6 @@ function Profiler() {
             td.onmouseup = toggleAura.bind(null, spl, td);
             td.oncontextmenu = $WH.rf;
             td.onclick = function (e) {
-                e = $WH.$E(e);
                 if (e.shiftKey || e.ctrlKey) {
                     return false;
                 }
@@ -1174,8 +1168,6 @@ function Profiler() {
         if (!_isArmoryProfile()) {
             return;
         }
-
-        e = $WH.$E(e);
 
         var menu = [[0, LANG.button_resync, _self.resync]];
 
@@ -1202,8 +1194,6 @@ function Profiler() {
     }
 
     function _showProfileMenu(e) {
-        e = $WH.$E(e);
-
         var menu = [[0, LANG.button_new, '?profile&new']];
 
         if (g_user.id) {
@@ -1622,7 +1612,8 @@ function Profiler() {
             specData  = pr_getSpecFromTalents(_profile.classs, buildData.spent),
             spSpec    = _divSpec.childNodes[1];
 
-        spSpec.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + specData.icon.toLowerCase() + '.gif)';
+        // aowow - spSpec.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + specData.icon.toLowerCase() + '.gif)';
+        spSpec.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + (g_file_specs[_profile.classs][specData.id - 1] ?? g_file_specs[specData.id]) + '.gif)';
         $WH.st(spSpec, (buildData.spent ? buildData.spent.join('/') : '0/0/0'));
 
         spSpec.onmouseover = function (e) {
@@ -2315,7 +2306,8 @@ function ProfilerTalents(_parent) {
             var specData = pr_getSpecFromTalents(_profile.classs, _builds[build].spent);
 
             if (sp) {
-                sp.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + specData.icon.toLowerCase() + '.gif)';
+                // aowow - sp.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + specData.icon.toLowerCase() + '.gif)';
+                sp.style.backgroundImage = 'url(' + g_staticUrl + '/images/wow/icons/tiny/' + (g_file_specs[_profile.classs][specData.id - 1] ?? g_file_specs[specData.id]) + '.gif)';
 
                 $WH.ae(sp, $WH.ct(specData.name + ' '));
                 $WH.st(sm, '(' + _builds[build].spent.join('/') + ')');
@@ -2461,17 +2453,42 @@ function ProfilerTalents(_parent) {
             pve      = wt_presets[_profile.classs].pve,
             t        = spec - 1;
 
-        if (_profile.classs == 11 && spec == 2) { // Feral Druid (2 specs)
-            // Protector of the Pack, Natural Reaction
-            var tankTalents = [2241, 2242];
-            t += 2;
-            for (var i = 0, len = tankTalents.length; i < len; ++i) {
-                if (!_self.getTalentRanks(tankTalents[i])) {
-                    continue;
+        if (_profile.classs == 11 && spec > 1) { // Feral Druid (2 specs)
+            if (spec > 2)
+                t++;
+            else {
+                // Protector of the Pack, Natural Reaction
+                var tankTalents = [2241, 2242];
+                for (var i = 0, len = tankTalents.length; i < len; ++i) {
+                    if (_self.getTalentRanks(tankTalents[i])) {
+                        t++;
+                        break;
+                    }
                 }
+            }
+        }
 
-                t -= 2;
-                break;
+        // aowow - DKs also have 2 specs in Frost .. why wasn't that handled, what did i miss..?
+        if (_profile.classs == 6 && spec > 1) { // Frost Deathknight (2 specs)
+            if (spec > 2)
+                t++;
+            else {
+                // Dark Command
+                var tankGlyphs = [43538];
+                var usedGlyphs = _builds[_active].glyphs.split(':');
+                if (usedGlyphs.filter(x => tankGlyphs.includes(x)).length)
+                    t++;
+                else
+                {
+                    // Toughness, Frigid Dreadplate, Improved Frost Presence
+                    var tankTalents = [1968, 1990, 2029];
+                    for (var i = 0, len = tankTalents.length; i < len; ++i) {
+                        if (_self.getTalentRanks(tankTalents[i])) {
+                            t++;
+                            break;
+                        }
+                    }
+                }
             }
         }
 
@@ -4040,7 +4057,7 @@ function ProfilerInventory(_parent) {
         _gemColor,
 
         _mvInited,
-        _shiftClick = ($WH.Browser.opera),
+        _shiftClick = false,
         _cursorPos = { x: 0, y: 0 },
 
         _container,
@@ -4492,8 +4509,6 @@ function ProfilerInventory(_parent) {
     }
 
     function _showUpgradesMenu(e) {
-        e = $WH.$E(e);
-
         var inventory = _getInventory(),
         buildData = _talents.getTalentBuilds(),
         items = [],
@@ -5272,11 +5287,9 @@ function ProfilerInventory(_parent) {
     }
 
     function _onMouseUpSlot(slotId, a, e) {
-        e = $WH.$E(e);
-
         _currentSlot = slotId;
 
-        if (e._button == 3 || e.shiftKey || e.ctrlKey) {
+        if (e.button == 2 || e.shiftKey || e.ctrlKey) {
             var pos = $WH.g_getCursorPos(e);
             setTimeout(Menu.showAtXY.bind(null, a.menu, pos.x, pos.y), 1);// Timeout needed for the context menu to be disabled
 
@@ -5298,8 +5311,7 @@ function ProfilerInventory(_parent) {
     }
 
     function _onKeyDownSearch(e) {
-        e = $WH.$E(e);
-        var textbox = e._target;
+        var textbox = e.target;
 
         switch (e.keyCode) {
             case 13: // Enter
@@ -5495,8 +5507,7 @@ function ProfilerInventory(_parent) {
         else {
             Icon.setTexture(icon, 1, g_items[itemId].icon.toLowerCase());
 
-            a.onclick     = ($WH.Browser.opera || $WH.OS.mac ? function (e) {
-                e = $WH.$E(e);
+            a.onclick     = ($WH.OS.mac ? function (e) {
                 if (e.shiftKey || e.ctrlKey) {
                     return false;
                 }
@@ -5967,8 +5978,7 @@ function ProfilerInventory(_parent) {
                         var a = Icon.getLink(d.childNodes[i]);
 
                         a.oncontextmenu = $WH.rf;
-                        a.onclick = ($WH.Browser.opera || $WH.OS.mac ? function (e) {
-                            e = $WH.$E(e);
+                        a.onclick = ($WH.OS.mac ? function (e) {
                             if (e.shiftKey || e.ctrlKey) {
                                 return false;
                             }
@@ -6067,8 +6077,7 @@ function ProfilerInventory(_parent) {
                     buildData = _talents.getTalentBuilds();
 
                     a.oncontextmenu = $WH.rf;
-                    a.onclick = ($WH.Browser.opera || $WH.OS.mac ? function (e) {
-                        e = $WH.$E(e);
+                    a.onclick = ($WH.OS.mac ? function (e) {
                         if (e.shiftKey || e.ctrlKey) {
                             return false ;
                         }
@@ -6338,7 +6347,7 @@ function ProfilerInventory(_parent) {
                     if (ls != null) {
                         buff += '; ' + ls.text;
 
-                        if (sm.dd) {
+                        if (sm.dd && sm.dd != 99) {
                             if (sm.dd < 0) { // Dungeon
                                 buff += ' ' + (sm.dd < -1 ? LANG.pr_print_heroic : LANG.pr_print_normal);
                             }
@@ -8514,10 +8523,15 @@ function ProfilerCompletion(_parent) {
                 _tabsListview.show((_subtotal[_category].complete[_subcategory] ? 2 : 3));
 
                 if (_opt.subname) {
-                    _listview.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_listview, _listview.columns[_listview.columns.length - 2], ''));
-                    _excluded.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_excluded, _listview.columns[_listview.columns.length - 2], ''));
-                    setTimeout(Listview.headerFilter.bind(_listview, _listview.columns[_listview.columns.length - 2], _opt.subname(_subcategory)), 1);
-                    setTimeout(Listview.headerFilter.bind(_excluded, _excluded.columns[_excluded.columns.length - 2], _opt.subname(_subcategory)), 1);
+                 // aowow - adressing col by offset breaks everytime we add/remove cols in a listview template
+                 // _listview.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_listview, _listview.columns[_listview.columns.length - 2], ''));
+                 // _excluded.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_excluded, _listview.columns[_listview.columns.length - 2], ''));
+                 // setTimeout(Listview.headerFilter.bind(_listview, _listview.columns[_listview.columns.length - 2], _opt.subname(_subcategory)), 1);
+                 // setTimeout(Listview.headerFilter.bind(_excluded, _excluded.columns[_excluded.columns.length - 2], _opt.subname(_subcategory)), 1);
+                    _listview.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_listview, _listview.columns.find((x) => x.id == (_opt.catgcol || 'category')), ''));
+                    _excluded.createIndicator($WH.sprintf(LANG['lvnote_' + _mode + 'ind'], _category, _subcategory, _opt.subname(_subcategory)), Listview.headerFilter.bind(_excluded, _listview.columns.find((x) => x.id == (_opt.catgcol || 'category')), ''));
+                    setTimeout(Listview.headerFilter.bind(_listview, _listview.columns.find((x) => x.id == (_opt.catgcol || 'category')), _opt.subname(_subcategory)), 1);
+                    setTimeout(Listview.headerFilter.bind(_excluded, _excluded.columns.find((x) => x.id == (_opt.catgcol || 'category')), _opt.subname(_subcategory)), 1);
                 }
             }
         }
@@ -8557,8 +8571,7 @@ Listview.templates.inventory = {
                     a      = Icon.getLink(icon);
 
                 a.oncontextmenu = $WH.rf;
-                a.onclick = ($WH.Browser.opera || $WH.OS.mac ? function (e) {
-                    e = $WH.$E(e);
+                a.onclick = ($WH.OS.mac ? function (e) {
                     if (e.shiftKey || e.ctrlKey) {
                         return false;
                     }
@@ -8581,8 +8594,7 @@ Listview.templates.inventory = {
 
                 a = $WH.ce('a');
                 a.oncontextmenu = $WH.rf;
-                a.onclick = ($WH.Browser.opera || $WH.OS.mac ? function(e) {
-                    e = $WH.$E(e);
+                a.onclick = ($WH.OS.mac ? function(e) {
                     if (e.shiftKey || e.ctrlKey) {
                         return false;
                     }
@@ -8686,7 +8698,7 @@ Listview.templates.inventory = {
                             $WH.ae(td, $WH.ct(Listview.funcBox.getUpperSource(item.source[0], sm)));
                         }
 
-                        if (sm.dd) {
+                        if (sm.dd && sm.dd != 99) {
                             if (sm.dd < 0) { // Dungeon
                                 $WH.ae(td, $WH.ct($WH.sprintf(LANG.lvitem_dd, '', (sm.dd < -1 ? LANG.lvitem_heroic : LANG.lvitem_normal))));
                             }
@@ -8934,7 +8946,7 @@ Listview.templates.gallery = {
                     $WH.ae(s, $WH.ct(Listview.funcBox.getUpperSource(item.source[0], sm)));
                 }
 
-                if (sm.dd) {
+                if (sm.dd && sm.dd != 99) {
                     if (sm.dd < 0) { // Dungeon
                         $WH.ae(s, $WH.ct($WH.sprintf(LANG.lvitem_dd, '', (sm.dd < -1 ? LANG.lvitem_heroic : LANG.lvitem_normal))));
                     }
@@ -8982,7 +8994,7 @@ Listview.templates.gallery = {
 
                 buff += ' ' + Listview.funcBox.getUpperSource(item.source[0], sm);
 
-                if (sm.dd) {
+                if (sm.dd && sm.dd != 99) {
                     buff += ' ' + (sm.dd < -1 || sm.dd > 2 ? LANG.pr_print_heroic : LANG.pr_print_normal);
                 }
             }
@@ -8998,15 +9010,13 @@ Listview.templates.gallery = {
 
     modelShow: function (npcId, displayId, sp, e) {
         if (sp) {
-            e = $WH.$E(e);
-
             if (e.shiftKey || e.ctrlKey) {
                 return;
             }
 
             var
                 j = 0,
-                el = e._target;
+                el = e.target;
 
             while (el && j < 3) {
                 if (el.nodeName == 'A') {

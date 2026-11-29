@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -13,17 +15,17 @@ if (!CLI)
 
 CLISetup::registerUtility(new class extends UtilityScript
 {
-    public $argvFlags   = CLISetup::ARGV_ARRAY | CLISetup::ARGV_OPTIONAL;
-    public $optGroup    = CLISetup::OPT_GRP_UTIL;
+    public int $argvFlags = CLISetup::ARGV_ARRAY | CLISetup::ARGV_OPTIONAL;
+    public int $optGroup  = CLISetup::OPT_GRP_UTIL;
 
-    public const COMMAND     = 'sync';
-    public const DESCRIPTION = 'Regenerate tables/files that depend on given world DB table.';
-    public const APPENDIX    = '=<worldTableList,>';
+    public const string COMMAND     = 'sync';
+    public const string DESCRIPTION = 'Regenerate tables/files that depend on given world DB table.';
+    public const string APPENDIX    = '=<worldTableList,>';
 
-    public const REQUIRED_DB = [DB_AOWOW, DB_WORLD];
+    public const array  REQUIRED_DB = [DB_AOWOW, DB_WORLD];
 
     // sqlToDo, buildToDo, null, null // iinn
-    public function run(&$args) : bool
+    public function run(array &$args) : bool
     {
         $s = &$args['doSql'];
         $b = &$args['doBuild'];
@@ -43,14 +45,14 @@ CLISetup::registerUtility(new class extends UtilityScript
         {
             $io = ['doSql' => $s, 'doneSql' => []];
             CLISetup::run('sql', $io);
-            DB::Aowow()->query('UPDATE ?_dbversion SET `sql` = ?', implode(' ', array_diff($io['doSql'], $io['doneSql'])));
+            DB::Aowow()->qry('UPDATE ::dbversion SET `sql` = %s', implode(' ', array_diff($io['doSql'], $io['doneSql'])));
         }
 
         if ($b)
         {
             $io = ['doBuild' => $b, 'doneBuild' => []];
             CLISetup::run('build', $io);
-            DB::Aowow()->query('UPDATE ?_dbversion SET `build` = ?', implode(' ', array_diff($io['doBuild'], $io['doneBuild'])));
+            DB::Aowow()->qry('UPDATE ::dbversion SET `build` = %s', implode(' ', array_diff($io['doBuild'], $io['doneBuild'])));
         }
 
         return true;
