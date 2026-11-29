@@ -178,7 +178,7 @@ class Game
 
         // note: omits required spell and chance in skill_discovery_template
         $data = array_merge(
-            DB::World()->selectCol('SELECT spellId FROM spell_learn_spell WHERE entry IN %in', $lookup),
+            DB::Aowow()->selectCol('SELECT `SpellID` FROM ::spell_learn_spell WHERE `entry` IN %in', $lookup),
             DB::World()->selectCol('SELECT spellId FROM skill_discovery_template WHERE reqSpell IN %in', $lookup),
             $extraIds
         );
