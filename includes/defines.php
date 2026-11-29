@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -10,26 +12,37 @@ if (!defined('AOWOW_REVISION'))
 define('JSON_AOWOW_POWER',        JSON_PRETTY_PRINT | JSON_NUMERIC_CHECK | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 define('FILTER_FLAG_STRIP_AOWOW', FILTER_FLAG_STRIP_LOW | FILTER_FLAG_STRIP_HIGH | FILTER_FLAG_STRIP_BACKTICK);
 
-define('TDB_WORLD_MINIMUM_VER',  21101);
-define('TDB_WORLD_EXPECTED_VER', 24041);
+define('TDB_WORLD_MINIMUM_VER',  25101);
+define('TDB_WORLD_EXPECTED_VER', 26091);
 
 // as of 01.01.2024     https://www.wowhead.com/wotlk/de/spell=40120/{seo}
 //                      https://www.wowhead.com/wotlk/es/search=vuelo
-define('WOWHEAD_LINK', 'https://www.wowhead.com/wotlk/%s/%s=%s');
+define('WOWHEAD_LINK', 'https://www.wowhead.com/wotlk/%s/%s%s');
+
+define('LOG_LEVEL_ERROR', 1);
+define('LOG_LEVEL_WARN',  2);
+define('LOG_LEVEL_INFO',  3);
 
 define('MIME_TYPE_TEXT',       'Content-Type: text/plain; charset=utf-8');
 define('MIME_TYPE_XML',        'Content-Type: text/xml; charset=utf-8');
-define('MIME_TYPE_JSON',       'Content-Type: application/x-javascript; charset=utf-8');
+define('MIME_TYPE_JAVASCRIPT', 'Content-Type: application/x-javascript; charset=utf-8');
+define('MIME_TYPE_JSON',       'Content-Type: application/json; charset=utf-8');
 define('MIME_TYPE_OPENSEARCH', 'Content-Type: application/x-suggestions+json; charset=utf-8');
 define('MIME_TYPE_RSS',        'Content-Type: application/rss+xml; charset=utf-8');
 define('MIME_TYPE_JPEG',       'Content-Type: image/jpeg');
 define('MIME_TYPE_PNG',        'Content-Type: image/png');
+define('MIME_TYPE_GIF',        'Content-Type: image/gif');
+// not send via header()
+define('MIME_TYPE_OGG',        'audio/ogg; codecs="vorbis"');
+define('MIME_TYPE_MP3',        'audio/mpeg');
 
 define('CACHE_TYPE_NONE',                   0);             // page will not be cached
 define('CACHE_TYPE_PAGE',                   1);
 define('CACHE_TYPE_TOOLTIP',                2);
 define('CACHE_TYPE_SEARCH',                 3);
 define('CACHE_TYPE_XML',                    4);             // only used by items
+define('CACHE_TYPE_LIST_PAGE',              5);
+define('CACHE_TYPE_DETAIL_PAGE',            6);
 
 define('CACHE_MODE_FILECACHE',              0x1);
 define('CACHE_MODE_MEMCACHED',              0x2);
@@ -42,13 +55,12 @@ define ('SC_FLAG_PREFIX',                   0x01);
 define ('SC_FLAG_NO_TIMESTAMP',             0x02);
 define ('SC_FLAG_APPEND_LOCALE',            0x04);
 define ('SC_FLAG_LOCALIZED',                0x08);
+define ('SC_FLAG_NOCACHE',                  0x10);
 
-
-define('SEARCH_TYPE_REGULAR',               0x10000000);
-define('SEARCH_TYPE_OPEN',                  0x20000000);
-define('SEARCH_TYPE_JSON',                  0x40000000);
-define('SEARCH_MASK_OPEN',                  0x007DC1FF);    // open search
-define('SEARCH_MASK_ALL',                   0x0FFFFFFF);    // normal search
+define('ICON_SIZE_TINY',                    15);
+define('ICON_SIZE_SMALL',                   18);
+define('ICON_SIZE_MEDIUM',                  36);
+define('ICON_SIZE_LARGE',                   56);            // original size of 64px minus 4px per icon border
 
 // Databases
 define('DB_AOWOW',                          0);
@@ -57,20 +69,38 @@ define('DB_AUTH',                           2);
 define('DB_CHARACTERS',                     3);
 
 // Account Status
-define('ACC_STATUS_OK',                     0);             // nothing special
+define('ACC_STATUS_NONE',                   0);             // nothing special
 define('ACC_STATUS_NEW',                    1);             // just created, awaiting confirmation
 define('ACC_STATUS_RECOVER_USER',           2);             // currently recovering username
 define('ACC_STATUS_RECOVER_PASS',           3);             // currently recovering password
+define('ACC_STATUS_CHANGE_EMAIL',           4);             // currently changing contact email
+define('ACC_STATUS_CHANGE_PASS',            5);             // currently changing password
+define('ACC_STATUS_CHANGE_USERNAME',        6);             // currently changing username
+define('ACC_STATUS_PURGING',                7);             // deletion is pending
+define('ACC_STATUS_DELETED',               99);             // is deleted - only a stub remains
 
-define('ACC_BAN_NONE',                      0x00);          // all clear
-define('ACC_BAN_TEMP',                      0x01);
-define('ACC_BAN_PERM',                      0x02);
-define('ACC_BAN_RATE',                      0x04);          // cannot rate community items (overrides site reputation)
-define('ACC_BAN_COMMENT',                   0x08);          // cannot comment and reply
-define('ACC_BAN_UPLOAD',                    0x10);          // cannot upload avatar / signature files [originally: ban from data upload]
-define('ACC_BAN_SCREENSHOT',                0x20);          // cannot upload screenshots
-define('ACC_BAN_VIDEO',                     0x40);          // cannot suggest videos
-define('ACC_BAN_GUIDE',                     0x80);          // cannot write a guide
+// Session Status
+define('SESSION_ACTIVE',                    1);
+define('SESSION_LOGOUT',                    2);
+define('SESSION_FORCED_LOGOUT',             3);
+define('SESSION_EXPIRED',                   4);
+
+define('ACC_BAN_NONE',                      0x0000);        // all clear
+define('ACC_BAN_TEMP',                      0x0001);
+define('ACC_BAN_PERM',                      0x0002);
+define('ACC_BAN_RATE',                      0x0004);        // cannot rate community items (overrides site reputation)
+define('ACC_BAN_COMMENT',                   0x0008);        // cannot comment and reply
+define('ACC_BAN_UPLOAD',                    0x0010);        // cannot upload avatar / signature files [originally: ban from data upload]
+define('ACC_BAN_SCREENSHOT',                0x0020);        // cannot upload screenshots
+define('ACC_BAN_VIDEO',                     0x0040);        // cannot suggest videos
+define('ACC_BAN_GUIDE',                     0x0080);        // cannot write a guide
+define('ACC_BAN_FORUM',                     0x0100);        // cannot post on forums [not used here]
+
+define('IP_BAN_TYPE_LOGIN_ATTEMPT',         0);
+define('IP_BAN_TYPE_REGISTRATION_ATTEMPT',  1);
+define('IP_BAN_TYPE_EMAIL_RECOVERY',        2);
+define('IP_BAN_TYPE_PASSWORD_RECOVERY',     3);
+define('IP_BAN_TYPE_USERNAME_RECOVERY',     4);
 
 // Site Reputation/Privileges
 define('SITEREP_ACTION_REGISTER',           1);             // Registered account
@@ -78,7 +108,7 @@ define('SITEREP_ACTION_DAILYVISIT',         2);             // Daily visit
 define('SITEREP_ACTION_COMMENT',            3);             // Posted comment
 define('SITEREP_ACTION_UPVOTED',            4);             // Your comment was upvoted
 define('SITEREP_ACTION_DOWNVOTED',          5);             // Your comment was downvoted
-define('SITEREP_ACTION_UPLOAD',             6);             // Submitted screenshot (suggested video)
+define('SITEREP_ACTION_SUBMIT_SCREENSHOT',  6);             // Submitted screenshot
                                                             // Cast vote
                                                             // Uploaded data
 define('SITEREP_ACTION_GOOD_REPORT',        9);             // Report accepted
@@ -86,7 +116,7 @@ define('SITEREP_ACTION_BAD_REPORT',         10);            // Report declined
                                                             // Copper Achievement
                                                             // Silver Achievement
                                                             // Gold Achievement
-                                                            // Test 1
+define('SITEREP_ACTION_SUGGEST_VIDEO',      14);            // repurposed, originally: Test 1
                                                             // Test 2
 define('SITEREP_ACTION_ARTICLE',            16);            // Guide approved (article approved)
 define('SITEREP_ACTION_USER_WARNED',        17);            // Moderator Warning
@@ -101,10 +131,9 @@ define('AUTH_IPBANNED',                     4);
 define('AUTH_ACC_INACTIVE',                 5);
 define('AUTH_INTERNAL_ERR',                 6);
 
-define('AUTH_MODE_SELF',                    0);             // uses ?_accounts
+define('AUTH_MODE_SELF',                    0);             // uses ::accounts
 define('AUTH_MODE_REALM',                   1);             // uses given realm-table
 define('AUTH_MODE_EXTERNAL',                2);             // uses external script
-define('AUTH_MODE_ACORE',                   3);             // uses azerothcore auth database
 
 // Times
 define('MINUTE',                            60);
@@ -157,35 +186,39 @@ define('BUTTON_GUIDE_EDIT',                12);
 define('BUTTON_GUIDE_LOG',                 13);
 
 // conditional information in template
-define('GLOBALINFO_SELF',                   0x1);           // id, name, icon
-define('GLOBALINFO_RELATED',                0x2);           // spells used by pet, classes/races required by spell, ect
-define('GLOBALINFO_REWARDS',                0x4);           // items rewarded by achievement/quest, ect
-define('GLOBALINFO_EXTRA',                  0x8);           // items / spells .. sends exra tooltip info to template for js-manipulation
-define('GLOBALINFO_ANY',                    0xF);
+define('GLOBALINFO_SELF',                   0x01);          // id, name, icon
+define('GLOBALINFO_RELATED',                0x02);          // spells used by pet, classes/races required by spell, ect
+define('GLOBALINFO_REWARDS',                0x04);          // items rewarded by achievement/quest, ect
+define('GLOBALINFO_EXTRA',                  0x08);          // items / spells .. sends extra tooltip info to template for js-manipulation
+define('GLOBALINFO_PROFILE',                0x10);          // filter for mixed profile lists (due to fetch by owner or similar)
+define('GLOBALINFO_CHARACTER',              0x20);          // filter for mixed profile lists (due to fetch by owner or similar)
+define('GLOBALINFO_ANY',                    0xFF);
 
-define('ITEMINFO_JSON',                     0x01);
-define('ITEMINFO_SUBITEMS',                 0x02);
-define('ITEMINFO_VENDOR',                   0x04);
-// define('ITEMINFO_LOOT',                  0x08);          // get these infos from dedicatd loot function [count, stack, pctstack, modes]
-define('ITEMINFO_GEM',                      0x10);
-define('ITEMINFO_MODEL',                    0x20);
-
-define('NPCINFO_TAMEABLE',                  0x1);
-define('NPCINFO_MODEL',                     0x2);
-define('NPCINFO_REP',                       0x4);
-
-define('ACHIEVEMENTINFO_PROFILE',           0x1);
-
-define('PROFILEINFO_PROFILE',               0x1);
-define('PROFILEINFO_CHARACTER',             0x2);
-define('PROFILEINFO_GUILD',                 0x10);          // like &roster
-define('PROFILEINFO_ARENA',                 0x20);
-define('PROFILEINFO_USER',                  0x40);
+define('LISTVIEWINFO_ITEMEXTRA',            0x0001);        // old: ITEMINFO_JSON
+define('LISTVIEWINFO_SUBITEMS',             0x0002);        // old: ITEMINFO_SUBITEMS
+define('LISTVIEWINFO_VENDOR',               0x0004);        // old: ITEMINFO_VENDOR
+define('LISTVIEWINFO_GEMS',                 0x0008);        // old: ITEMINFO_GEM
+define('LISTVIEWINFO_MODEL',                0x0010);        // old: ITEMINFO_MODEL | NPCINFO_MODEL | implicit SPELLINFO_MODEL
+define('LISTVIEWINFO_TAMEABLE',             0x0020);        // old: NPCINFO_TAMEABLE
+define('LISTVIEWINFO_REPUTATION',           0x0040);        // old: NPCINFO_REP
+define('LISTVIEWINFO_DATASET',              0x0080);        // old: ACHIEVEMENTINFO_PROFILE
+define('LISTVIEWINFO_PROFILE',              0x0100);        // old: PROFILEINFO_PROFILE
+define('LISTVIEWINFO_CHARACTER',            0x0200);        // old: PROFILEINFO_CHARACTER
+define('LISTVIEWINFO_GUILD',                0x0400);        // old: PROFILEINFO_GUILD  like &roster
+define('LISTVIEWINFO_ARENA',                0x0800);        // old: PROFILEINFO_ARENA
+define('LISTVIEWINFO_USER',                 0x1000);        // old: PROFILEINFO_USER
 
 define('SPAWNINFO_ZONES',                   1);             // not a mask, mutually exclusive
 define('SPAWNINFO_SHORT',                   2);
 define('SPAWNINFO_FULL',                    3);
 define('SPAWNINFO_QUEST',                   4);
+
+define('SPAWNTYPE_TELEPORTER_DEST',         0x0001);        // entry is destination of a teleporter areatrigger (with the same typeId)
+define('SPAWNTYPE_SMART_SCRIPTS',           0x0002);        // entry is summoned by smart_scripts (gameobject or creature)
+define('SPAWNTYPE_VEHICLE_ACCESSORY',       0x0004);        // entry is a vehicle accessory (only creatures)
+define('SPAWNTYPE_SUMMON_GROUPS',           0x0008);        // entry is from creature_summon_groups (only creatures)
+define('SPAWNTYPE_MO_TRANSPORT',            0x0010);        // entry is object on TaxiPathNode.dbc node (only gameobjects)
+define('SPAWNTYPE_FAKE',                    0x0080);        // entry was manually added (NYI)
 
 
 // Community Content
@@ -215,13 +248,6 @@ define('STR_ALLOW_SHORT',                   0x4);
 
 define('RATING_COMMENT',                    1);
 define('RATING_GUIDE',                      2);
-
-define('GUIDE_STATUS_NONE',                 0);
-define('GUIDE_STATUS_DRAFT',                1);
-define('GUIDE_STATUS_REVIEW',               2);
-define('GUIDE_STATUS_APPROVED',             3);
-define('GUIDE_STATUS_REJECTED',             4);
-define('GUIDE_STATUS_ARCHIVED',             5);
 
 define('DEFAULT_ICON',                      'inv_misc_questionmark');
 
@@ -339,20 +365,25 @@ define('ITEM_CU_OT_OBJECTLOOT',             0x02);
 
 define('EMOTE_CU_MISSING_CMD',              0x01);          // no alias in Globalstrings.lua and thus unusable
 
+define('AREATRIGGER_CU_SMART',              0x01);          // scripted with SAI
+
 // as seen in wFlags
-define('QUEST_CU_REPEATABLE',               0x01);
-define('QUEST_CU_DAILY',                    0x02);
-define('QUEST_CU_WEEKLY',                   0x04);
-define('QUEST_CU_SEASONAL',                 0x08);
-define('QUEST_CU_SKIP_LOG',                 0x10);
-define('QUEST_CU_AUTO_ACCEPT',              0x20);
-define('QUEST_CU_PVP_ENABLED',              0x40);
+define('QUEST_CU_REPEATABLE',               0x0001);
+define('QUEST_CU_DAILY',                    0x0002);
+define('QUEST_CU_WEEKLY',                   0x0004);
+define('QUEST_CU_SEASONAL',                 0x0008);
+define('QUEST_CU_SKIP_LOG',                 0x0010);
+define('QUEST_CU_AUTO_ACCEPT',              0x0020);
+define('QUEST_CU_PVP_ENABLED',              0x0040);
+define('QUEST_CU_FIRST_SERIES',             0x0080);
+define('QUEST_CU_LAST_SERIES',              0x0100);
+define('QUEST_CU_PART_OF_SERIES',           0x0200);
 
 define('PROFILER_CU_PUBLISHED',             0x01);
 define('PROFILER_CU_PINNED',                0x02);
-define('PROFILER_CU_DELETED',               0x04);
-define('PROFILER_CU_PROFILE',               0x08);
-define('PROFILER_CU_NEEDS_RESYNC',          0x10);
+// define('PROFILER_CU_DELETED',            0x04);          // migrated to separate db cols
+// define('PROFILER_CU_PROFILE',            0x08);
+// define('PROFILER_CU_NEEDS_RESYNC',       0x10);
 
 define('GUIDE_CU_NO_QUICKFACTS',            0x100);         // merge with CC_FLAG_*
 define('GUIDE_CU_NO_RATING',                0x200);
@@ -360,20 +391,6 @@ define('GUIDE_CU_NO_RATING',                0x200);
 define('MAX_LEVEL',                         80);
 define('MAX_SKILL',                         450);
 define('WOW_BUILD',                         12340);
-
-// Loot handles
-define('LOOT_FISHING',            'fishing_loot_template');
-define('LOOT_CREATURE',          'creature_loot_template');
-define('LOOT_GAMEOBJECT',      'gameobject_loot_template');
-define('LOOT_ITEM',                  'item_loot_template');
-define('LOOT_DISENCHANT',      'disenchant_loot_template');
-define('LOOT_PROSPECTING',    'prospecting_loot_template');
-define('LOOT_MILLING',            'milling_loot_template');
-define('LOOT_PICKPOCKET',   'pickpocketing_loot_template');
-define('LOOT_SKINNING',          'skinning_loot_template');
-define('LOOT_MAIL',                  'mail_loot_template'); // used by achievements and quests
-define('LOOT_SPELL',                'spell_loot_template');
-define('LOOT_REFERENCE',        'reference_loot_template');
 
 // Sides
 define('SIDE_NONE',                         0);
@@ -385,182 +402,6 @@ define('SIDE_BOTH',                         3);
 define('EXP_CLASSIC',                       0);
 define('EXP_BC',                            1);
 define('EXP_WOTLK',                         2);
-
-enum ChrClass : int
-{
-    case WARRIOR     = 1;
-    case PALADIN     = 2;
-    case HUNTER      = 3;
-    case ROGUE       = 4;
-    case PRIEST      = 5;
-    case DEATHKNIGHT = 6;
-    case SHAMAN      = 7;
-    case MAGE        = 8;
-    case WARLOCK     = 9;
-    case DRUID       = 11;
-
-    public const MASK_ALL    = 0x5FF;
-
-    public function matches(int $classMask) : bool
-    {
-        return !$classMask || $this->value & $classMask;
-    }
-
-    public function toMask() : int
-    {
-        return 1 << ($this->value - 1);
-    }
-
-    public static function fromMask(int $classMask = self::MASK_ALL) : array
-    {
-        $x = [];
-        foreach (self::cases() as $cl)
-            if ($cl->toMask() & $classMask)
-                $x[] = $cl->value;
-
-        return $x;
-    }
-
-    public function json() : string
-    {
-        return match ($this)
-        {
-            self::WARRIOR     => 'warrior',
-            self::PALADIN     => 'paladin',
-            self::HUNTER      => 'hunter',
-            self::ROGUE       => 'rogue',
-            self::PRIEST      => 'priest',
-            self::DEATHKNIGHT => 'deathknight',
-            self::SHAMAN      => 'shaman',
-            self::MAGE        => 'mage',
-            self::WARLOCK     => 'warlock',
-            self::DRUID       => 'druid'
-        };
-    }
-}
-
-enum ChrRace : int
-{
-    case HUMAN         = 1;
-    case ORC           = 2;
-    case DWARF         = 3;
-    case NIGHTELF      = 4;
-    case UNDEAD        = 5;
-    case TAUREN        = 6;
-    case GNOME         = 7;
-    case TROLL         = 8;
-    case BLOODELF      = 10;
-    case DRAENEI       = 11;
-
-    public const MASK_ALLIANCE = 0x44D;
-    public const MASK_HORDE    = 0x2B2;
-    public const MASK_ALL      = 0x6FF;
-
-    public function matches(int $raceMask) : bool
-    {
-        return !$raceMask || $this->value & $raceMask;
-    }
-
-    public function toMask() : int
-    {
-        return 1 << ($this->value - 1);
-    }
-
-    public function isAlliance() : bool
-    {
-        return $this->toMask() & self::MASK_ALLIANCE;
-    }
-
-    public function isHorde() : bool
-    {
-        return $this->toMask() & self::MASK_HORDE;
-    }
-
-    public function getSide() : int
-    {
-        if ($this->isHorde() && $this->isAlliance())
-            return SIDE_BOTH;
-        else if ($this->isHorde())
-            return SIDE_HORDE;
-        else if ($this->isAlliance())
-            return SIDE_ALLIANCE;
-        else
-            return SIDE_NONE;
-    }
-
-    public function getTeam() : int
-    {
-        if ($this->isHorde() && $this->isAlliance())
-            return TEAM_NEUTRAL;
-        else if ($this->isHorde())
-            return TEAM_HORDE;
-        else if ($this->isAlliance())
-            return TEAM_ALLIANCE;
-        else
-            return TEAM_NEUTRAL;
-    }
-
-    public function json() : string
-    {
-        return match ($this)
-        {
-            self::HUMAN    => 'human',
-            self::ORC      => 'orc',
-            self::DWARF    => 'dwarf',
-            self::NIGHTELF => 'nightelf',
-            self::UNDEAD   => 'undead',
-            self::TAUREN   => 'tauren',
-            self::GNOME    => 'gnome',
-            self::TROLL    => 'troll',
-            self::BLOODELF => 'bloodelf',
-            self::DRAENEI  => 'draenei'
-        };
-    }
-
-    public static function fromMask(int $raceMask = self::MASK_ALL) : array
-    {
-        $x = [];
-        foreach (self::cases() as $cl)
-            if ($cl->toMask() & $raceMask)
-                $x[] = $cl->value;
-
-        return $x;
-    }
-
-    public static function sideFromMask(int $raceMask) : int
-    {
-        // Any
-        if (!$raceMask || ($raceMask & self::MASK_ALL) == self::MASK_ALL)
-            return SIDE_BOTH;
-
-        // Horde
-        if ($raceMask & self::MASK_HORDE && !($raceMask & self::MASK_ALLIANCE))
-            return SIDE_HORDE;
-
-        // Alliance
-        if ($raceMask & self::MASK_ALLIANCE && !($raceMask & self::MASK_HORDE))
-            return SIDE_ALLIANCE;
-
-        return SIDE_BOTH;
-    }
-
-    public static function teamFromMask(int $raceMask) : int
-    {
-        // Any
-        if (!$raceMask || ($raceMask & self::MASK_ALL) == self::MASK_ALL)
-            return TEAM_NEUTRAL;
-
-        // Horde
-        if ($raceMask & self::MASK_HORDE && !($raceMask & self::MASK_ALLIANCE))
-            return TEAM_HORDE;
-
-        // Alliance
-        if ($raceMask & self::MASK_ALLIANCE && !($raceMask & self::MASK_HORDE))
-            return TEAM_ALLIANCE;
-
-        return TEAM_NEUTRAL;
-    }
-}
 
 // SpellFamilyNames
 define('SPELLFAMILY_GENERIC',               0);
@@ -646,6 +487,15 @@ define('ITEM_MOD_SPELL_POWER',              45);
 define('ITEM_MOD_HEALTH_REGEN',             46);
 define('ITEM_MOD_SPELL_PENETRATION',        47);
 define('ITEM_MOD_BLOCK_VALUE',              48);
+// unknown by 335a client but still used by several item_templates
+// define('ITEM_MOD_MASTERY_RATING',           49);
+// define('ITEM_MOD_EXTRA_ARMOR',              50);
+// define('ITEM_MOD_FIRE_RESISTANCE',          51);
+// define('ITEM_MOD_FROST_RESISTANCE',         52);
+// define('ITEM_MOD_HOLY_RESISTANCE',          53);
+// define('ITEM_MOD_SHADOW_RESISTANCE',        54);
+// define('ITEM_MOD_NATURE_RESISTANCE',        55);
+// define('ITEM_MOD_ARCANE_RESISTANCE',        56);
 
 // Combat Ratings
 define('CR_WEAPON_SKILL',          0);
@@ -722,7 +572,11 @@ define('SLOT_MAIN_HAND',                    15);
 define('SLOT_OFF_HAND',                     16);
 define('SLOT_RANGED',                       17);
 define('SLOT_TABARD',                       18);
-define('SLOT_EMPTY',                        19);
+
+define('SLOT_BAG1',                         19);
+define('SLOT_BAG2',                         20);
+define('SLOT_BAG3',                         21);
+define('SLOT_BAG4',                         22);
 
 // Language
 define('LANG_UNIVERSAL',                    0);
@@ -752,17 +606,77 @@ define('TEAM_NEUTRAL',                      2);
 // Lock Types
 define('LOCK_TYPE_ITEM',                    1);
 define('LOCK_TYPE_SKILL',                   2);
+define('LOCK_TYPE_SPELL',                   3);
 
 // Lock-Properties (also categorizes GOs)
 define('LOCK_PROPERTY_FOOTLOCKER',          1);
 define('LOCK_PROPERTY_HERBALISM',           2);
 define('LOCK_PROPERTY_MINING',              3);
 
+// FactionFlags
+define('FACTION_FLAG_VISIBLE',          0x01);
+define('FACTION_FLAG_AT_WAR',           0x02);
+define('FACTION_FLAG_HIDDEN',           0x04);
+define('FACTION_FLAG_INVISIBLE_FORCED', 0x08);
+define('FACTION_FLAG_PEACE_FORCED',     0x10);
+define('FACTION_FLAG_INACTIVE',         0x20);
+define('FACTION_FLAG_RIVAL',            0x40);
+define('FACTION_FLAG_SPECIAL',          0x80);
+
+// FactionTemplateFlags
+define('FACTION_TEMPLATE_FLAG_PVP',                0x0800); // flagged for PvP
+define('FACTION_TEMPLATE_FLAG_CONTESTED_GUARD',    0x1000); // faction will attack players that were involved in PvP combats
+define('FACTION_TEMPLATE_FLAG_HOSTILE_BY_DEFAULT', 0x2000);
+
 // Creature
-define('NPC_TYPEFLAG_HERBLOOT',             0x0100);
-define('NPC_TYPEFLAG_MININGLOOT',           0x0200);
-define('NPC_TYPEFLAG_ENGINEERLOOT',         0x8000);
-define('NPC_TYPEFLAG_SPECIALLOOT',          NPC_TYPEFLAG_ENGINEERLOOT | NPC_TYPEFLAG_MININGLOOT | NPC_TYPEFLAG_HERBLOOT);
+define('NPC_TYPE_NONE',          0);
+define('NPC_TYPE_BEAST',         1);
+define('NPC_TYPE_DRAGONKIN',     2);
+define('NPC_TYPE_DEMON',         3);
+define('NPC_TYPE_ELEMENTAL',     4);
+define('NPC_TYPE_GIANT',         5);
+define('NPC_TYPE_UNDEAD',        6);
+define('NPC_TYPE_HUMANOID',      7);
+define('NPC_TYPE_CRITTER',       8);
+define('NPC_TYPE_MECHANICAL',    9);
+define('NPC_TYPE_NOT_SPECIFIED', 10);
+define('NPC_TYPE_TOTEM',         11);
+define('NPC_TYPE_NONCOMBAT_PET', 12);
+define('NPC_TYPE_GAS_CLOUD',     13);
+
+define('NPC_TYPEFLAG_TAMEABLE',                          0x00000001);
+define('NPC_TYPEFLAG_VISIBLE_TO_GHOSTS',                 0x00000002);
+define('NPC_TYPEFLAG_BOSS_MOB',                          0x00000004);
+define('NPC_TYPEFLAG_DO_NOT_PLAY_WOUND_ANIM',            0x00000008);
+define('NPC_TYPEFLAG_NO_FACTION_TOOLTIP',                0x00000010);
+define('NPC_TYPEFLAG_MORE_AUDIBLE',                      0x00000020);
+define('NPC_TYPEFLAG_SPELL_ATTACKABLE',                  0x00000040);
+define('NPC_TYPEFLAG_INTERACT_WHILE_DEAD',               0x00000080);
+define('NPC_TYPEFLAG_SKIN_WITH_HERBALISM',               0x00000100);
+define('NPC_TYPEFLAG_SKIN_WITH_MINING',                  0x00000200);
+define('NPC_TYPEFLAG_NO_DEATH_MESSAGE',                  0x00000400);
+define('NPC_TYPEFLAG_ALLOW_MOUNTED_COMBAT',              0x00000800);
+define('NPC_TYPEFLAG_CAN_ASSIST',                        0x00001000);
+define('NPC_TYPEFLAG_NO_PET_BAR',                        0x00002000);
+define('NPC_TYPEFLAG_MASK_UID',                          0x00004000);
+define('NPC_TYPEFLAG_SKIN_WITH_ENGINEERING',             0x00008000);
+define('NPC_TYPEFLAG_EXOTIC_PET',                        0x00010000);
+define('NPC_TYPEFLAG_USE_MODEL_COLLISION_SIZE',          0x00020000);
+define('NPC_TYPEFLAG_ALLOW_INTERACTION_WHILE_IN_COMBAT', 0x00040000);
+define('NPC_TYPEFLAG_COLLIDE_WITH_MISSILES',             0x00080000);
+define('NPC_TYPEFLAG_NO_NAME_PLATE',                     0x00100000);
+define('NPC_TYPEFLAG_DO_NOT_PLAY_MOUNTED_ANIMATIONS',    0x00200000);
+define('NPC_TYPEFLAG_LINK_ALL',                          0x00400000);
+define('NPC_TYPEFLAG_INTERACT_ONLY_WITH_CREATOR',        0x00800000);
+define('NPC_TYPEFLAG_DO_NOT_PLAY_UNIT_EVENT_SOUNDS',     0x01000000);
+define('NPC_TYPEFLAG_HAS_NO_SHADOW_BLOB',                0x02000000);
+define('NPC_TYPEFLAG_TREAT_AS_RAID_UNIT',                0x04000000);
+define('NPC_TYPEFLAG_FORCE_GOSSIP',                      0x08000000);
+define('NPC_TYPEFLAG_DO_NOT_SHEATHE',                    0x10000000);
+define('NPC_TYPEFLAG_DO_NOT_TARGET_ON_INTERACTION',      0x20000000);
+define('NPC_TYPEFLAG_DO_NOT_RENDER_OBJECT_NAME',         0x40000000);
+define('NPC_TYPEFLAG_QUEST_BOSS',                        0x80000000);
+define('NPC_TYPEFLAG_SPECIALLOOT',           NPC_TYPEFLAG_SKIN_WITH_ENGINEERING | NPC_TYPEFLAG_SKIN_WITH_MINING | NPC_TYPEFLAG_SKIN_WITH_HERBALISM);
 
 define('NPC_RANK_NORMAL',                   0);
 define('NPC_RANK_ELITE',                    1);
@@ -794,6 +708,33 @@ define('NPC_FLAG_STABLE_MASTER',            0x00400000);
 define('NPC_FLAG_GUILD_BANK',               0x00800000);
 define('NPC_FLAG_SPELLCLICK',               0x01000000);
 define('NPC_FLAG_MAILBOX',                  0x04000000);
+define('NPC_FLAG_VALIDATE',                 0x05FFFFF3);
+
+define('CREATURE_FLAG_EXTRA_INSTANCE_BIND',                   0x00000001);    // creature kill binds instance to killer and killer's group
+define('CREATURE_FLAG_EXTRA_CIVILIAN',                        0x00000002);    // creature does not aggro (ignore faction/reputation hostility)
+define('CREATURE_FLAG_EXTRA_NO_PARRY',                        0x00000004);    // creature does not parry
+define('CREATURE_FLAG_EXTRA_NO_PARRY_HASTEN',                 0x00000008);    // creature does not counter-attack at parry
+define('CREATURE_FLAG_EXTRA_NO_BLOCK',                        0x00000010);    // creature does not block
+define('CREATURE_FLAG_EXTRA_NO_CRUSHING_BLOWS',               0x00000020);    // creature can't do crush attacks
+define('CREATURE_FLAG_EXTRA_NO_XP',                           0x00000040);    // creature kill does not provide XP
+define('CREATURE_FLAG_EXTRA_TRIGGER',                         0x00000080);    // creature is trigger-NPC (invisible to players only)
+define('CREATURE_FLAG_EXTRA_NO_TAUNT',                        0x00000100);    // creature is immune to taunt auras and 'attack me' effects
+define('CREATURE_FLAG_EXTRA_NO_MOVE_FLAGS_UPDATE',            0x00000200);    // creature won't update movement flags
+define('CREATURE_FLAG_EXTRA_GHOST_VISIBILITY',                0x00000400);    // creature will only be visible to dead players
+define('CREATURE_FLAG_EXTRA_USE_OFFHAND_ATTACK',              0x00000800);    // creature will use offhand attacks
+define('CREATURE_FLAG_EXTRA_NO_SELL_VENDOR',                  0x00001000);    // players can't sell items to this vendor
+define('CREATURE_FLAG_EXTRA_IGNORE_COMBAT',                   0x00002000);    // creature is not allowed to enter combat
+define('CREATURE_FLAG_EXTRA_WORLDEVENT',                      0x00004000);    // custom flag for world events (left room for merging)
+define('CREATURE_FLAG_EXTRA_GUARD',                           0x00008000);    // creature is a guard
+define('CREATURE_FLAG_EXTRA_IGNORE_FEIGN_DEATH',              0x00010000);    // creature ignores feign death
+define('CREATURE_FLAG_EXTRA_NO_CRIT',                         0x00020000);    // creature does not do critical strikes
+define('CREATURE_FLAG_EXTRA_NO_SKILL_GAINS',                  0x00040000);    // creature won't increase weapon skills
+define('CREATURE_FLAG_EXTRA_OBEYS_TAUNT_DIMINISHING_RETURNS', 0x00080000);    // Taunt is subject to diminishing returns on this creature
+define('CREATURE_FLAG_EXTRA_ALL_DIMINISH',                    0x00100000);    // creature is subject to all diminishing returns as players are
+define('CREATURE_FLAG_EXTRA_NO_PLAYER_DAMAGE_REQ',            0x00200000);    // NPCs can help with killing this creature and player will still be credited if he tags the creature
+define('CREATURE_FLAG_EXTRA_DUNGEON_BOSS',                    0x10000000);    // Creature is a dungeon boss. This flag is generically set by core during runtime. Setting this in database will give you startup error.
+define('CREATURE_FLAG_EXTRA_IGNORE_PATHFINDING',              0x20000000);    // Creature will ignore pathfinding. This is like disabling Mmaps, only for one creature.
+define('CREATURE_FLAG_EXTRA_IMMUNITY_KNOCKBACK',              0x40000000);    // creature will immune all knockback effects
 
 define('UNIT_FLAG_SERVER_CONTROLLED',       0x00000001);    //
 define('UNIT_FLAG_NON_ATTACKABLE',          0x00000002);    //
@@ -807,7 +748,7 @@ define('UNIT_FLAG_IMMUNE_TO_PC',            0x00000100);    // disables combat/a
 define('UNIT_FLAG_IMMUNE_TO_NPC',           0x00000200);    // disables combat/assistance with NonPlayerCharacters (NPC)
 define('UNIT_FLAG_LOOTING',                 0x00000400);    // Loot animation
 define('UNIT_FLAG_PET_IN_COMBAT',           0x00000800);    // In combat? 2.0.8
-define('UNIT_FLAG_PVP',                     0x00001000);    // Changed in 3.0.3
+define('UNIT_FLAG_PVP_ENABLING',            0x00001000);    // Changed in 3.0.3
 define('UNIT_FLAG_SILENCED',                0x00002000);    // Can't cast spells
 define('UNIT_FLAG_CANNOT_SWIM',             0x00004000);    // 2.0.8
 define('UNIT_FLAG_UNK_15',                  0x00008000);    // Only Swim ('OnlySwim' from UnitFlags.cs in WPP)
@@ -827,6 +768,7 @@ define('UNIT_FLAG_UNK_28',                  0x10000000);    // (PreventKneelingW
 define('UNIT_FLAG_UNK_29',                  0x20000000);    // Used in Feign Death spell or NPC will play dead. (PreventEmotes)
 define('UNIT_FLAG_SHEATHE',                 0x40000000);    //
 define('UNIT_FLAG_UNK_31',                  0x80000000);    //
+define('UNIT_FLAG_VALIDATE',                0x7FFFFFFF);    //
 
 define('UNIT_FLAG2_FEIGN_DEATH',            0x00000001);    //
 define('UNIT_FLAG2_UNK1',                   0x00000002);    // Hide unit model (show only player equip)
@@ -846,6 +788,16 @@ define('UNIT_FLAG2_DISABLE_TURN',           0x00008000);    //
 define('UNIT_FLAG2_UNK2',                   0x00010000);    //
 define('UNIT_FLAG2_PLAY_DEATH_ANIM',        0x00020000);    // Plays special death animation upon death
 define('UNIT_FLAG2_ALLOW_CHEAT_SPELLS',     0x00040000);    // allows casting spells with AttributesEx7 & SPELL_ATTR7_IS_CHEAT_SPELL
+define('UNIT_FLAG2_VALIDATE',               0x0006FDFF);    //
+
+define('UNIT_BYTE2_FLAG_PVP',                0x01);
+define('UNIT_BYTE2_FLAG_UNK1',               0x02);
+define('UNIT_BYTE2_FLAG_FFA_PVP',            0x04);
+define('UNIT_BYTE2_FLAG_SANCTUARY',          0x08);
+define('UNIT_BYTE2_FLAG_UNK4',               0x10);
+define('UNIT_BYTE2_FLAG_UNK5',               0x20);
+define('UNIT_BYTE2_FLAG_UNK6',               0x40);
+define('UNIT_BYTE2_FLAG_UNK7',               0x80);
 
 // UNIT_FIELD_BYTES_1 - idx 0 (UnitStandStateType)
 define('UNIT_STAND_STATE_STAND',            0);
@@ -867,11 +819,16 @@ define('UNIT_VIS_FLAGS_UNK4',             0x08);
 define('UNIT_VIS_FLAGS_UNK5',             0x10);
 
 // UNIT_FIELD_BYTES_1 - idx 3 (UnitAnimTier)
-define('UNIT_BYTE1_ANIM_TIER_GROUND',    0);
-define('UNIT_BYTE1_ANIM_TIER_SWIM',      1);
-define('UNIT_BYTE1_ANIM_TIER_HOVER',     2);
-define('UNIT_BYTE1_ANIM_TIER_FLY',       3);
-define('UNIT_BYTE1_ANIM_TIER_SUMBERGED', 4);
+define('UNIT_ANIM_TIER_GROUND',    0);
+define('UNIT_ANIM_TIER_SWIM',      1);
+define('UNIT_ANIM_TIER_HOVER',     2);
+define('UNIT_ANIM_TIER_FLY',       3);
+define('UNIT_ANIM_TIER_SUMBERGED', 4);
+
+// UNIT_FIELD_BYTES_2 - idx 1 (UnitPvPStateFlags)
+define('UNIT_PVPSTATE_FLAG_PVP',       0x01);
+define('UNIT_PVPSTATE_FLAG_FFA_PVP',   0x04);               // not expected to be on NPCs, buuuut...
+define('UNIT_PVPSTATE_FLAG_SANCTUARY', 0x08);
 
 define('UNIT_DYNFLAG_LOOTABLE',                  0x01);     //
 define('UNIT_DYNFLAG_TRACK_UNIT',                0x02);     // Creature's location will be seen as a small dot in the minimap
@@ -881,26 +838,40 @@ define('UNIT_DYNFLAG_SPECIALINFO',               0x10);     //
 define('UNIT_DYNFLAG_DEAD',                      0x20);     // Makes the creature appear dead (this DOES NOT make the creature's name grey or not attack players).
 define('UNIT_DYNFLAG_REFER_A_FRIEND',            0x40);     //
 define('UNIT_DYNFLAG_TAPPED_BY_ALL_THREAT_LIST', 0x80);     // Lua_UnitIsTappedByAllThreatList
+define('UNIT_DYNFLAG_VALIDATE',                  0xFF);     //
+
+define('PET_TALENT_TYPE_FEROCITY', 0);
+define('PET_TALENT_TYPE_TENACITY', 1);
+define('PET_TALENT_TYPE_CUNNING',  2);
 
 // quest
-define('QUEST_FLAG_STAY_ALIVE',             0x00001);
-define('QUEST_FLAG_PARTY_ACCEPT',           0x00002);
-define('QUEST_FLAG_EXPLORATION',            0x00004);
-define('QUEST_FLAG_SHARABLE',               0x00008);
-define('QUEST_FLAG_AUTO_REWARDED',          0x00400);
-define('QUEST_FLAG_DAILY',                  0x01000);
-define('QUEST_FLAG_REPEATABLE',             0x02000);
-define('QUEST_FLAG_UNAVAILABLE',            0x04000);
-define('QUEST_FLAG_WEEKLY',                 0x08000);
-define('QUEST_FLAG_AUTO_COMPLETE',          0x10000);
-define('QUEST_FLAG_AUTO_ACCEPT',            0x80000);
+define('QUEST_FLAG_STAY_ALIVE',              0x00001);
+define('QUEST_FLAG_PARTY_ACCEPT',            0x00002);
+define('QUEST_FLAG_EXPLORATION',             0x00004);
+define('QUEST_FLAG_SHARABLE',                0x00008);
+define('QUEST_FLAG_HAS_CONDITION',           0x00010); // TC: Not used currently
+define('QUEST_FLAG_HIDE_REWARD_POI',         0x00020); // TC: Not used currently: Unsure of content
+define('QUEST_FLAG_RAID',                    0x00040);
+define('QUEST_FLAG_TBC',                     0x00080);
+define('QUEST_FLAG_NO_MONEY_FROM_XP',        0x00100);
+define('QUEST_FLAG_HIDDEN_REWARDS',          0x00200);
+define('QUEST_FLAG_TRACKING',                0x00400); // TC: These quests are automatically rewarded on quest complete and they will never appear in quest log client side.
+define('QUEST_FLAG_DEPRECATE_REPUTATION',    0x00800); // TC: Not used currently
+define('QUEST_FLAG_DAILY',                   0x01000);
+define('QUEST_FLAG_FLAGS_PVP',               0x02000);
+define('QUEST_FLAG_UNAVAILABLE',             0x04000);
+define('QUEST_FLAG_WEEKLY',                  0x08000);
+define('QUEST_FLAG_AUTO_COMPLETE',           0x10000);
+define('QUEST_FLAG_DISPLAY_ITEM_IN_TRACKER', 0x20000); // TC: Displays usable item in quest tracker
+define('QUEST_FLAG_OBJ_TEXT',                0x40000); // TC: use Objective text as Complete text
+define('QUEST_FLAG_AUTO_ACCEPT',             0x80000);
 
-define('QUEST_FLAG_SPECIAL_REPEATABLE',     0x01);
-define('QUEST_FLAG_SPECIAL_EXT_COMPLETE',   0x02);
-define('QUEST_FLAG_SPECIAL_AUTO_ACCEPT',    0x04);
-define('QUEST_FLAG_SPECIAL_DUNGEON_FINDER', 0x08);
-define('QUEST_FLAG_SPECIAL_MONTHLY',        0x10);
-define('QUEST_FLAG_SPECIAL_SPELLCAST',      0x20);          // not documented in wiki! :[
+define('QUEST_FLAG_SPECIAL_REPEATABLE',      0x01);
+define('QUEST_FLAG_SPECIAL_EXT_COMPLETE',    0x02);
+define('QUEST_FLAG_SPECIAL_AUTO_ACCEPT',     0x04);
+define('QUEST_FLAG_SPECIAL_DUNGEON_FINDER',  0x08);
+define('QUEST_FLAG_SPECIAL_MONTHLY',         0x10);
+define('QUEST_FLAG_SPECIAL_SPELLCAST',       0x20);    // not documented in wiki! :[
 
 // GameObject
 define('OBJECT_DOOR',                       0);
@@ -946,13 +917,45 @@ define('GO_FLAG_INTERACT_COND',   0x0004);                  // Untargetable, can
 define('GO_FLAG_TRANSPORT',       0x0008);                  // Gameobject can transport (boat, elevator, car)
 define('GO_FLAG_NOT_SELECTABLE',  0x0010);                  // Not selectable (Not even in GM-mode)
 define('GO_FLAG_NODESPAWN',       0x0020);                  // Never despawns. Typical for gameobjects with on/off state (doors for example)
-define('GO_FLAG_TRIGGERED',       0x0040);                  // typically, summoned objects. Triggered by spell or other events
+define('GO_FLAG_AI_OBSTACLE',     0x0040);                  // makes the client register the object in something called AIObstacleMgr, unknown what it does
+define('GO_FLAG_FREEZE_ANIMATION',0x0080);                  //
 define('GO_FLAG_DAMAGED',         0x0200);                  // Gameobject has been siege damaged
 define('GO_FLAG_DESTROYED',       0x0400);                  // Gameobject has been destroyed
+define('GO_FLAG_VALIDATE',        0x06FF);                  //
 
 define('GO_STATE_ACTIVE',             0);                   // show in world as used and not reset (closed door open)
 define('GO_STATE_READY',              1);                   // show in world as ready (closed door close)
 define('GO_STATE_ACTIVE_ALTERNATIVE', 2);                   // show in world as used in alt way and not reset (closed door open by cannon fire)
+
+define('AREA_FLAG_UNK0',               0x00000001);         // Unknown
+define('AREA_FLAG_UNK1',               0x00000002);         // Razorfen Downs, Naxxramas and Acherus: The Ebon Hold (3.3.5a)
+define('AREA_FLAG_UNK2',               0x00000004);         // Only used for areas on map 571 (development before)
+define('AREA_FLAG_SLAVE_CAPITAL',      0x00000008);         // city and city subzones
+define('AREA_FLAG_UNK3',               0x00000010);         // can't find common meaning
+define('AREA_FLAG_SLAVE_CAPITAL2',     0x00000020);         // slave capital city flag?
+define('AREA_FLAG_ALLOW_DUELS',        0x00000040);         // allow to duel here
+define('AREA_FLAG_ARENA',              0x00000080);         // arena, both instanced and world arenas
+define('AREA_FLAG_CAPITAL',            0x00000100);         // main capital city flag
+define('AREA_FLAG_CITY',               0x00000200);         // only for one zone named "City" (where it located?)
+define('AREA_FLAG_OUTLAND',            0x00000400);         // expansion zones? (only Eye of the Storm not have this flag, but have 0x00004000 flag)
+define('AREA_FLAG_SANCTUARY',          0x00000800);         // sanctuary area (PvP disabled)
+define('AREA_FLAG_NEED_FLY',           0x00001000);         // Respawn alive at the graveyard without corpse
+define('AREA_FLAG_UNUSED1',            0x00002000);         // Unused in 3.3.5a
+define('AREA_FLAG_OUTLAND2',           0x00004000);         // expansion zones? (only Circle of Blood Arena not have this flag, but have 0x00000400 flag)
+define('AREA_FLAG_OUTDOOR_PVP',        0x00008000);         // pvp objective area? (Death's Door also has this flag although it's no pvp object area)
+define('AREA_FLAG_ARENA_INSTANCE',     0x00010000);         // used by instanced arenas only
+define('AREA_FLAG_UNUSED2',            0x00020000);         // Unused in 3.3.5a
+define('AREA_FLAG_CONTESTED_AREA',     0x00040000);         // On PvP servers these areas are considered contested, even though the zone it is contained in is a Horde/Alliance territory.
+define('AREA_FLAG_UNK4',               0x00080000);         // Valgarde and Acherus: The Ebon Hold
+define('AREA_FLAG_LOWLEVEL',           0x00100000);         // used for some starting areas with ExplorationLevel <= 15
+define('AREA_FLAG_TOWN',               0x00200000);         // small towns with Inn
+define('AREA_FLAG_REST_ZONE_HORDE',    0x00400000);         // Instead of using areatriggers, the zone will act as one for Horde players (Warsong Hold, Acherus: The Ebon Hold, New Agamand Inn, Vengeance Landing Inn, Sunreaver Pavilion, etc)
+define('AREA_FLAG_REST_ZONE_ALLIANCE', 0x00800000);         // Instead of using areatriggers, the zone will act as one for Alliance players (Valgarde, Acherus: The Ebon Hold, Westguard Inn, Silver Covenant Pavilion, etc)
+define('AREA_FLAG_WINTERGRASP',        0x01000000);         // Wintergrasp and it's subzones
+define('AREA_FLAG_INSIDE',             0x02000000);         // used for determinating spell related inside/outside questions in Map::IsOutdoors
+define('AREA_FLAG_OUTSIDE',            0x04000000);         // used for determinating spell related inside/outside questions in Map::IsOutdoors
+define('AREA_FLAG_WINTERGRASP_2',      0x08000000);         // Can Hearth And Resurrect From Area
+define('AREA_FLAG_NO_FLY_ZONE',        0x20000000);         // Marks zones where you cannot fly
 
 // InventoryType
 define('INVTYPE_NON_EQUIP',                 0);
@@ -1008,16 +1011,16 @@ define('ITEM_CLASS_CONTAINER',              1);
 define('ITEM_CLASS_WEAPON',                 2);
 define('ITEM_CLASS_GEM',                    3);
 define('ITEM_CLASS_ARMOR',                  4);
-define('ITEM_CLASS_REAGENT',                5);
+define('ITEM_CLASS_REAGENT',                5);             // OBSOLETE (reagents are in Class:Misc; SubClass:Reagent)
 define('ITEM_CLASS_AMMUNITION',             6);
 define('ITEM_CLASS_TRADEGOOD',              7);
-define('ITEM_CLASS_GENERIC',                8);
+define('ITEM_CLASS_GENERIC',                8);             // OBSOLETE
 define('ITEM_CLASS_RECIPE',                 9);
 define('ITEM_CLASS_MONEY',                  10);
 define('ITEM_CLASS_QUIVER',                 11);
 define('ITEM_CLASS_QUEST',                  12);
 define('ITEM_CLASS_KEY',                    13);
-define('ITEM_CLASS_PERMANENT',              14);
+define('ITEM_CLASS_PERMANENT',              14);            // OBSOLETE
 define('ITEM_CLASS_MISC',                   15);
 define('ITEM_CLASS_GLYPH',                  16);
 
@@ -1080,7 +1083,7 @@ define('ITEM_SUBCLASS_PRISMATIC_GEM',       8);
 // ItemSubClass - Armor (4)
 define('ITEM_SUBCLASS_MISC_ARMOR',          0);
 define('ITEM_SUBCLASS_CLOTH_ARMOR',         1);
-define('ITEM_SUBCLASS_LETHER_ARMOR',        2);
+define('ITEM_SUBCLASS_LEATHER_ARMOR',       2);
 define('ITEM_SUBCLASS_MAIL_ARMOR',          3);
 define('ITEM_SUBCLASS_PLATE_ARMOR',         4);
 define('ITEM_SUBCLASS_BUCKLER',             5);
@@ -1091,23 +1094,58 @@ define('ITEM_SUBCLASS_TOTEM',               9);
 define('ITEM_SUBCLASS_SIGIL',               10);
 
 // ItemFlags
-define('ITEM_FLAG_CONJURED',                0x00000002);
-define('ITEM_FLAG_OPENABLE',                0x00000004);
-define('ITEM_FLAG_HEROIC',                  0x00000008);
-define('ITEM_FLAG_DEPRECATED',              0x00000010);
-define('ITEM_FLAG_INDESTRUCTIBLE',          0x00000020);
-define('ITEM_FLAG_NO_EQUIPCD',              0x00000080);
-define('ITEM_FLAG_PARTYLOOT',               0x00000800);
-define('ITEM_FLAG_REFUNDABLE',              0x00001000);
-define('ITEM_FLAG_PROSPECTABLE',            0x00040000);
-define('ITEM_FLAG_UNIQUEEQUIPPED',          0x00080000);
-define('ITEM_FLAG_USABLE_ARENA',            0x00200000);
-define('ITEM_FLAG_USABLE_SHAPED',           0x00800000);
-define('ITEM_FLAG_SMARTLOOT',               0x02000000);
-define('ITEM_FLAG_ACCOUNTBOUND',            0x08000000);
-define('ITEM_FLAG_MILLABLE',                0x20000000);
+define('ITEM_FLAG_NO_PICKUP',                         0x00000001);
+define('ITEM_FLAG_CONJURED',                          0x00000002); // Conjured item
+define('ITEM_FLAG_HAS_LOOT',                          0x00000004); // Item can be right clicked to open for loot
+define('ITEM_FLAG_HEROIC_TOOLTIP',                    0x00000008); // Makes green "Heroic" text appear on item
+define('ITEM_FLAG_DEPRECATED',                        0x00000010); // Cannot equip or use
+define('ITEM_FLAG_NO_USER_DESTROY',                   0x00000020); // Item can not be destroyed, except by using spell (item can be reagent for spell)
+define('ITEM_FLAG_PLAYERCAST',                        0x00000040); // Item's spells are castable by players
+define('ITEM_FLAG_NO_EQUIP_COOLDOWN',                 0x00000080); // No default 30 seconds cooldown when equipped
+define('ITEM_FLAG_LEGACY',                            0x00000100); // Effects are disabled
+define('ITEM_FLAG_IS_WRAPPER',                        0x00000200); // Item can wrap other items
+define('ITEM_FLAG_USES_RESOURCES',                    0x00000400);
+define('ITEM_FLAG_MULTI_DROP',                        0x00000800); // Looting this item does not remove it from available loot
+define('ITEM_FLAG_ITEM_PURCHASE_RECORD',              0x00001000); // Item can be returned to vendor for its original cost (extended cost)
+define('ITEM_FLAG_PETITION',                          0x00002000); // Item is guild or arena charter
+define('ITEM_FLAG_HAS_TEXT',                          0x00004000); // Only readable items have this (but not all)
+define('ITEM_FLAG_NO_DISENCHANT',                     0x00008000);
+define('ITEM_FLAG_REAL_DURATION',                     0x00010000);
+define('ITEM_FLAG_NO_CREATOR',                        0x00020000);
+define('ITEM_FLAG_IS_PROSPECTABLE',                   0x00040000); // Item can be prospected
+define('ITEM_FLAG_UNIQUE_EQUIPPABLE',                 0x00080000); // You can only equip one of these
+define('ITEM_FLAG_DISABLE_AUTO_QUOTES',               0x00100000); // Disables quotes around item description in tooltip
+define('ITEM_FLAG_IGNORE_DEFAULT_ARENA_RESTRICTIONS', 0x00200000); // Item can be used during arena match
+define('ITEM_FLAG_NO_DURABILITY_LOSS',                0x00400000); // Some Thrown weapons have it (and only Thrown) but not all
+define('ITEM_FLAG_USE_WHEN_SHAPESHIFTED',             0x00800000); // Item can be used in shapeshift forms
+define('ITEM_FLAG_HAS_QUEST_GLOW',                    0x01000000);
+define('ITEM_FLAG_HIDE_UNUSABLE_RECIPE',              0x02000000); // Profession recipes: can only be looted if you meet requirements and don't already know it
+define('ITEM_FLAG_NOT_USEABLE_IN_ARENA',              0x04000000); // Item cannot be used in arena
+define('ITEM_FLAG_IS_BOUND_TO_ACCOUNT',               0x08000000); // Item binds to account and can be sent only to your own characters
+define('ITEM_FLAG_NO_REAGENT_COST',                   0x10000000); // Spell is cast ignoring reagents
+define('ITEM_FLAG_IS_MILLABLE',                       0x20000000); // Item can be milled
+define('ITEM_FLAG_REPORT_TO_GUILD_CHAT',              0x40000000);
+define('ITEM_FLAG_NO_PROGRESSIVE_LOOT',               0x80000000);
 
-// ItemEnchantment types
+// ItemBagFamily
+define('BAG_FAMILY_MASK_NONE',                0x0000);
+define('BAG_FAMILY_MASK_ARROWS',              0x0001);
+define('BAG_FAMILY_MASK_BULLETS',             0x0002);
+define('BAG_FAMILY_MASK_SOUL_SHARDS',         0x0004);
+define('BAG_FAMILY_MASK_LEATHERWORKING_SUPP', 0x0008);
+define('BAG_FAMILY_MASK_INSCRIPTION_SUPP',    0x0010);
+define('BAG_FAMILY_MASK_HERBS',               0x0020);
+define('BAG_FAMILY_MASK_ENCHANTING_SUPP',     0x0040);
+define('BAG_FAMILY_MASK_ENGINEERING_SUPP',    0x0080);
+define('BAG_FAMILY_MASK_KEYS',                0x0100);
+define('BAG_FAMILY_MASK_GEMS',                0x0200);
+define('BAG_FAMILY_MASK_MINING_SUPP',         0x0400);
+define('BAG_FAMILY_MASK_SOULBOUND_EQUIPMENT', 0x0800);
+define('BAG_FAMILY_MASK_VANITY_PETS',         0x1000);
+define('BAG_FAMILY_MASK_CURRENCY_TOKENS',     0x2000);
+define('BAG_FAMILY_MASK_QUEST_ITEMS',         0x4000);
+
+// SpellItemEnchantmentCondition types
 define('ENCHANTMENT_TYPE_NONE',             0);
 define('ENCHANTMENT_TYPE_COMBAT_SPELL',     1);
 define('ENCHANTMENT_TYPE_DAMAGE',           2);
@@ -1117,6 +1155,16 @@ define('ENCHANTMENT_TYPE_STAT',             5);
 define('ENCHANTMENT_TYPE_TOTEM',            6);
 define('ENCHANTMENT_TYPE_USE_SPELL',        7);
 define('ENCHANTMENT_TYPE_PRISMATIC_SOCKET', 8);
+
+// SpellItemEnchantmentCondition operators - only 2, 3, 5 in use
+define('ENCHANT_CONDITION_EQUAL_COMPARE',      0);
+define('ENCHANT_CONDITION_EQUAL_VALUE',        1);
+define('ENCHANT_CONDITION_LESS_VALUE',         2);
+define('ENCHANT_CONDITION_MORE_COMPARE',       3);
+define('ENCHANT_CONDITION_MORE_EQUAL_COMPARE', 4);
+define('ENCHANT_CONDITION_MORE_VALUE',         5);
+define('ENCHANT_CONDITION_NOT_EQUAL_COMPARE',  6);
+define('ENCHANT_CONDITION_NOT_EQUAL_VALUE',    7);
 
 // Spell Effects and Auras
 define('SPELL_EFFECT_NONE',                             0);
@@ -1604,6 +1652,39 @@ define('SPELL_AURA_UNDERWATER_WALKING',                        315);
 define('SPELL_AURA_PERIODIC_HASTE',                            316);
 
 
+// SpellModOp - the MiscValue of SPELL_AURA_ADD_FLAT_MODIFIER / SPELL_AURA_ADD_PCT_MODIFIER (SpellDefines.h)
+define('SPELLMOD_DAMAGE',                   0);
+define('SPELLMOD_DURATION',                 1);
+define('SPELLMOD_THREAT',                   2);
+define('SPELLMOD_EFFECT1',                  3);
+define('SPELLMOD_CHARGES',                  4);
+define('SPELLMOD_RANGE',                    5);
+define('SPELLMOD_RADIUS',                   6);
+define('SPELLMOD_CRITICAL_CHANCE',          7);
+define('SPELLMOD_ALL_EFFECTS',              8);
+define('SPELLMOD_NOT_LOSE_CASTING_TIME',    9);
+define('SPELLMOD_CASTING_TIME',            10);
+define('SPELLMOD_COOLDOWN',                11);
+define('SPELLMOD_EFFECT2',                 12);
+define('SPELLMOD_IGNORE_ARMOR',            13);
+define('SPELLMOD_COST',                    14);
+define('SPELLMOD_CRIT_DAMAGE_BONUS',       15);
+define('SPELLMOD_RESIST_MISS_CHANCE',      16);
+define('SPELLMOD_JUMP_TARGETS',            17);
+define('SPELLMOD_CHANCE_OF_SUCCESS',       18);
+define('SPELLMOD_ACTIVATION_TIME',         19);
+define('SPELLMOD_DAMAGE_MULTIPLIER',       20);
+define('SPELLMOD_GLOBAL_COOLDOWN',         21);
+define('SPELLMOD_DOT',                     22);
+define('SPELLMOD_EFFECT3',                 23);
+define('SPELLMOD_BONUS_MULTIPLIER',        24);
+// 25 is unused
+define('SPELLMOD_PROC_PER_MINUTE',         26);
+define('SPELLMOD_VALUE_MULTIPLIER',        27);
+define('SPELLMOD_RESIST_DISPEL_CHANCE',    28);
+define('SPELLMOD_CRIT_DAMAGE_BONUS_2',     29);
+define('SPELLMOD_SPELL_COST_REFUND_ON_FAIL', 30);
+
 // item trigger and recipe handling
 define('SPELL_TRIGGER_USE',         0);
 define('SPELL_TRIGGER_EQUIP',       1);
@@ -1615,296 +1696,300 @@ define('SPELL_TRIGGER_LEARN',       6);
 // learn trigger spells on items - 483: learn recipe; 55884: learn mount/pet
 define('LEARN_SPELLS', [483, 55884]);
 
-// Spell Attributes definitions
-define('SPELL_ATTR0_CU_ENCHANT_PROC',                  0x00000001); //
-define('SPELL_ATTR0_CU_CONE_BACK',                     0x00000002); //
-define('SPELL_ATTR0_CU_CONE_LINE',                     0x00000004); //
-define('SPELL_ATTR0_CU_SHARE_DAMAGE',                  0x00000008); //
-define('SPELL_ATTR0_CU_NO_INITIAL_THREAT',             0x00000010); //
-define('SPELL_ATTR0_CU_AURA_CC',                       0x00000020); //
-define('SPELL_ATTR0_CU_DONT_BREAK_STEALTH',            0x00000040); //
-define('SPELL_ATTR0_CU_CAN_CRIT',                      0x00000080); //
-define('SPELL_ATTR0_CU_DIRECT_DAMAGE',                 0x00000100); //
-define('SPELL_ATTR0_CU_CHARGE',                        0x00000200); //
-define('SPELL_ATTR0_CU_PICKPOCKET',                    0x00000400); //
-define('SPELL_ATTR0_CU_ROLLING_PERIODIC',              0x00000800); //
-define('SPELL_ATTR0_CU_NEGATIVE_EFF0',                 0x00001000); //
-define('SPELL_ATTR0_CU_NEGATIVE_EFF1',                 0x00002000); //
-define('SPELL_ATTR0_CU_NEGATIVE_EFF2',                 0x00004000); //
-define('SPELL_ATTR0_CU_IGNORE_ARMOR',                  0x00008000); //
-define('SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER',      0x00010000); //
-define('SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET',      0x00020000); //
-define('SPELL_ATTR0_CU_ALLOW_INFLIGHT_TARGET',         0x00040000); //
-define('SPELL_ATTR0_CU_NEEDS_AMMO_DATA',               0x00080000); //
-define('SPELL_ATTR0_CU_BINARY_SPELL',                  0x00100000); //
-define('SPELL_ATTR0_CU_SCHOOLMASK_NORMAL_WITH_MAGIC',  0x00200000); //
-define('SPELL_ATTR0_CU_LIQUID_AURA',                   0x00400000); //
-define('SPELL_ATTR0_CU_NEGATIVE',                      SPELL_ATTR0_CU_NEGATIVE_EFF0 | SPELL_ATTR0_CU_NEGATIVE_EFF1 | SPELL_ATTR0_CU_NEGATIVE_EFF2); //
+// SpellRange.dbc flags
+define('SPELL_RANGE_MELEE',  1);
+define('SPELL_RANGE_RANGED', 2);
 
-define('SPELL_ATTR0_UNK0',                             0x00000001); // Unknown attribute 0@Attr0
-define('SPELL_ATTR0_REQ_AMMO',                         0x00000002); // Treat as ranged attack DESCRIPTION Use ammo, ranged attack range modifiers, ranged haste, etc.
-define('SPELL_ATTR0_ON_NEXT_SWING',                    0x00000004); // On next melee (type 1) DESCRIPTION Both "on next swing" attributes have identical handling in server & client
-define('SPELL_ATTR0_IS_REPLENISHMENT',                 0x00000008); // Replenishment (client only)
-define('SPELL_ATTR0_ABILITY',                          0x00000010); // Treat as ability DESCRIPTION Cannot be reflected, not affected by cast speed modifiers, etc.
-define('SPELL_ATTR0_TRADESPELL',                       0x00000020); // Trade skill recipe DESCRIPTION Displayed in recipe list, not affected by cast speed modifiers
-define('SPELL_ATTR0_PASSIVE',                          0x00000040); // Passive spell DESCRIPTION Spell is automatically cast on self by core
-define('SPELL_ATTR0_HIDDEN_CLIENTSIDE',                0x00000080); // Hidden in UI (client only) DESCRIPTION Not visible in spellbook or aura bar
-define('SPELL_ATTR0_HIDE_IN_COMBAT_LOG',               0x00000100); // Hidden in combat log (client only) DESCRIPTION Spell will not appear in combat logs
-define('SPELL_ATTR0_TARGET_MAINHAND_ITEM',             0x00000200); // Auto-target mainhand item (client only) DESCRIPTION Client will automatically select main-hand item as cast target
-define('SPELL_ATTR0_ON_NEXT_SWING_2',                  0x00000400); // On next melee (type 2) DESCRIPTION Both "on next swing" attributes have identical handling in server & client
-define('SPELL_ATTR0_UNK11',                            0x00000800); // Unknown attribute 11@Attr0
-define('SPELL_ATTR0_DAYTIME_ONLY',                     0x00001000); // Only usable during daytime (unused)
-define('SPELL_ATTR0_NIGHT_ONLY',                       0x00002000); // Only usable during nighttime (unused)
-define('SPELL_ATTR0_INDOORS_ONLY',                     0x00004000); // Only usable indoors
-define('SPELL_ATTR0_OUTDOORS_ONLY',                    0x00008000); // Only usable outdoors
-define('SPELL_ATTR0_NOT_SHAPESHIFT',                   0x00010000); // Not usable while shapeshifted
-define('SPELL_ATTR0_ONLY_STEALTHED',                   0x00020000); // Only usable in stealth
-define('SPELL_ATTR0_DONT_AFFECT_SHEATH_STATE',         0x00040000); // Don't shealthe weapons (client only)
-define('SPELL_ATTR0_LEVEL_DAMAGE_CALCULATION',         0x00080000); // Scale with caster level DESCRIPTION For non-player casts, scale impact and power cost with caster's level
-define('SPELL_ATTR0_STOP_ATTACK_TARGET',               0x00100000); // Stop attacking after cast DESCRIPTION After casting this, the current auto-attack will be interrupted
-define('SPELL_ATTR0_IMPOSSIBLE_DODGE_PARRY_BLOCK',     0x00200000); // Prevent physical avoidance DESCRIPTION Spell cannot be dodged, parried or blocked
-define('SPELL_ATTR0_CAST_TRACK_TARGET',                0x00400000); // Automatically face target during cast (client only)
-define('SPELL_ATTR0_CASTABLE_WHILE_DEAD',              0x00800000); // Can be cast while dead DESCRIPTION Spells without this flag cannot be cast by dead units in non-triggered contexts
-define('SPELL_ATTR0_CASTABLE_WHILE_MOUNTED',           0x01000000); // Can be cast while mounted
-define('SPELL_ATTR0_DISABLED_WHILE_ACTIVE',            0x02000000); // Cooldown starts on expiry DESCRIPTION Spell is unusable while already active, and cooldown does not begin until the effects have worn off
-define('SPELL_ATTR0_NEGATIVE_1',                       0x04000000); // Is negative spell DESCRIPTION Forces the spell to be treated as a negative spell
-define('SPELL_ATTR0_CASTABLE_WHILE_SITTING',           0x08000000); // Can be cast while sitting
-define('SPELL_ATTR0_CANT_USED_IN_COMBAT',              0x10000000); // Cannot be used in combat
-define('SPELL_ATTR0_UNAFFECTED_BY_INVULNERABILITY',    0x20000000); // Pierce invulnerability DESCRIPTION Allows spell to pierce invulnerability, unless the invulnerability spell also has this attribute
-define('SPELL_ATTR0_HEARTBEAT_RESIST_CHECK',           0x40000000); // Periodic resistance checks DESCRIPTION Periodically re-rolls against resistance to potentially expire aura early
-define('SPELL_ATTR0_CANT_CANCEL',                      0x80000000); // Aura cannot be cancelled DESCRIPTION Prevents the player from voluntarily canceling a positive aura
+define('SPELL_ATTR0_PROC_FAILURE_BURNS_CHARGE',     0x00000001); // [WoWDev Wiki] The spell will consume a charge that is natural or procced even if it fails to apply it's effect.
+define('SPELL_ATTR0_REQ_AMMO',                      0x00000002); // Treat as ranged attack DESCRIPTION Use ammo, ranged attack range modifiers, ranged haste, etc.
+define('SPELL_ATTR0_ON_NEXT_SWING',                 0x00000004); // On next melee (type 1) DESCRIPTION Both "on next swing" attributes have identical handling in server & client
+define('SPELL_ATTR0_IS_REPLENISHMENT',              0x00000008); // Replenishment (client only)
+define('SPELL_ATTR0_ABILITY',                       0x00000010); // Treat as ability DESCRIPTION Cannot be reflected, not affected by cast speed modifiers, etc.
+define('SPELL_ATTR0_TRADESPELL',                    0x00000020); // Trade skill recipe DESCRIPTION Displayed in recipe list, not affected by cast speed modifiers
+define('SPELL_ATTR0_PASSIVE',                       0x00000040); // Passive spell DESCRIPTION Spell is automatically cast on self by core
+define('SPELL_ATTR0_HIDDEN_CLIENTSIDE',             0x00000080); // Hidden in UI (client only) DESCRIPTION Not visible in spellbook or aura bar
+define('SPELL_ATTR0_HIDE_IN_COMBAT_LOG',            0x00000100); // Hidden in combat log (client only) DESCRIPTION Spell will not appear in combat logs
+define('SPELL_ATTR0_TARGET_MAINHAND_ITEM',          0x00000200); // Auto-target mainhand item (client only) DESCRIPTION Client will automatically select main-hand item as cast target
+define('SPELL_ATTR0_ON_NEXT_SWING_2',               0x00000400); // On next melee (type 2) DESCRIPTION Both "on next swing" attributes have identical handling in server & client
+define('SPELL_ATTR0_WEARER_CASTS_PROC_TRIGGER',     0x00000800); // [WoWDev Wiki] Marker attribute to show auras that trigger another spell (either directly or with a script).
+define('SPELL_ATTR0_DAYTIME_ONLY',                  0x00001000); // Only usable during daytime (unused)
+define('SPELL_ATTR0_NIGHT_ONLY',                    0x00002000); // Only usable during nighttime (unused)
+define('SPELL_ATTR0_INDOORS_ONLY',                  0x00004000); // Only usable indoors
+define('SPELL_ATTR0_OUTDOORS_ONLY',                 0x00008000); // Only usable outdoors
+define('SPELL_ATTR0_NOT_SHAPESHIFT',                0x00010000); // Not usable while shapeshifted
+define('SPELL_ATTR0_ONLY_STEALTHED',                0x00020000); // Only usable in stealth
+define('SPELL_ATTR0_DONT_AFFECT_SHEATH_STATE',      0x00040000); // Don't shealthe weapons (client only)
+define('SPELL_ATTR0_LEVEL_DAMAGE_CALCULATION',      0x00080000); // Scale with caster level DESCRIPTION For non-player casts, scale impact and power cost with caster's level
+define('SPELL_ATTR0_STOP_ATTACK_TARGET',            0x00100000); // Stop attacking after cast DESCRIPTION After casting this, the current auto-attack will be interrupted
+define('SPELL_ATTR0_IMPOSSIBLE_DODGE_PARRY_BLOCK',  0x00200000); // Prevent physical avoidance DESCRIPTION Spell cannot be dodged, parried or blocked
+define('SPELL_ATTR0_CAST_TRACK_TARGET',             0x00400000); // Automatically face target during cast (client only)
+define('SPELL_ATTR0_CASTABLE_WHILE_DEAD',           0x00800000); // Can be cast while dead DESCRIPTION Spells without this flag cannot be cast by dead units in non-triggered contexts
+define('SPELL_ATTR0_CASTABLE_WHILE_MOUNTED',        0x01000000); // Can be cast while mounted
+define('SPELL_ATTR0_DISABLED_WHILE_ACTIVE',         0x02000000); // Cooldown starts on expiry DESCRIPTION Spell is unusable while already active, and cooldown does not begin until the effects have worn off
+define('SPELL_ATTR0_NEGATIVE_1',                    0x04000000); // Is negative spell DESCRIPTION Forces the spell to be treated as a negative spell. Ex. Aura is shown in the debuff bar.
+define('SPELL_ATTR0_CASTABLE_WHILE_SITTING',        0x08000000); // Can be cast while sitting
+define('SPELL_ATTR0_CANT_USED_IN_COMBAT',           0x10000000); // Cannot be used in combat
+define('SPELL_ATTR0_UNAFFECTED_BY_INVULNERABILITY', 0x20000000); // Pierce invulnerability DESCRIPTION Allows spell to pierce invulnerability, unless the invulnerability spell also has this attribute
+define('SPELL_ATTR0_HEARTBEAT_RESIST_CHECK',        0x40000000); // Periodic resistance checks DESCRIPTION Periodically re-rolls against resistance to potentially expire aura early
+define('SPELL_ATTR0_CANT_CANCEL',                   0x80000000); // Aura cannot be cancelled DESCRIPTION Prevents the player from voluntarily canceling a positive aura
 
-define('SPELL_ATTR1_DISMISS_PET',                      0x00000001); // Dismiss Pet on cast DESCRIPTION Without this attribute, summoning spells will fail if caster already has a pet
-define('SPELL_ATTR1_DRAIN_ALL_POWER',                  0x00000002); // Drain all power DESCRIPTION Ignores listed power cost and drains entire pool instead
-define('SPELL_ATTR1_CHANNELED_1',                      0x00000004); // Channeled (type 1) DESCRIPTION Both "channeled" attributes have identical handling in server & client
-define('SPELL_ATTR1_CANT_BE_REDIRECTED',               0x00000008); // Ignore redirection effects DESCRIPTION Spell will not be attracted by SPELL_MAGNET auras (Grounding Totem)
-define('SPELL_ATTR1_UNK4',                             0x00000010); // Unknown attribute 4@Attr1
-define('SPELL_ATTR1_NOT_BREAK_STEALTH',                0x00000020); // Does not break stealth
-define('SPELL_ATTR1_CHANNELED_2',                      0x00000040); // Channeled (type 2) DESCRIPTION Both "channeled" attributes have identical handling in server & client
-define('SPELL_ATTR1_CANT_BE_REFLECTED',                0x00000080); // Ignore reflection effects DESCRIPTION Spell will pierce through Spell Reflection and similar
-define('SPELL_ATTR1_CANT_TARGET_IN_COMBAT',            0x00000100); // Target cannot be in combat
-define('SPELL_ATTR1_MELEE_COMBAT_START',               0x00000200); // Starts auto-attack (client only) DESCRIPTION Caster will begin auto-attacking the target on cast
-define('SPELL_ATTR1_NO_THREAT',                        0x00000400); // Does not generate threat DESCRIPTION Also does not cause target to engage
-define('SPELL_ATTR1_UNK11',                            0x00000800); // Unknown attribute 11@Attr1 DESCRIPTION Aura?
-define('SPELL_ATTR1_IS_PICKPOCKET',                    0x00001000); // Pickpocket (client only)
-define('SPELL_ATTR1_FARSIGHT',                         0x00002000); // Farsight aura (client only)
-define('SPELL_ATTR1_CHANNEL_TRACK_TARGET',             0x00004000); // Track target while channeling DESCRIPTION While channeling, adjust facing to face target
-define('SPELL_ATTR1_DISPEL_AURAS_ON_IMMUNITY',         0x00008000); // Immunity cancels preapplied auras DESCRIPTION For immunity spells, cancel all auras that this spell would make you immune to when the spell is applied
-define('SPELL_ATTR1_UNAFFECTED_BY_SCHOOL_IMMUNE',      0x00010000); // Unaffected by school immunities DESCRIPTION Will not pierce Divine Shield, Ice Block and other full invulnerabilities
-define('SPELL_ATTR1_UNAUTOCASTABLE_BY_PET',            0x00020000); // Cannot be autocast by pet
-define('SPELL_ATTR1_UNK18',                            0x00040000); // Unknown attribute 18@Attr1 DESCRIPTION Stun, Polymorph, Daze, Hex - CC?
-define('SPELL_ATTR1_CANT_TARGET_SELF',                 0x00080000); // Cannot be self-cast
-define('SPELL_ATTR1_REQ_COMBO_POINTS1',                0x00100000); // Requires combo points (type 1)
-define('SPELL_ATTR1_UNK21',                            0x00200000); // Unknown attribute 21@Attr1
-define('SPELL_ATTR1_REQ_COMBO_POINTS2',                0x00400000); // Requires combo points (type 2)
-define('SPELL_ATTR1_UNK23',                            0x00800000); // Unknwon attribute 23@Attr1
-define('SPELL_ATTR1_IS_FISHING',                       0x01000000); // Fishing (client only)
-define('SPELL_ATTR1_UNK25',                            0x02000000); // Unknown attribute 25@Attr1
-define('SPELL_ATTR1_UNK26',                            0x04000000); // Unknown attribute 26@Attr1 DESCRIPTION Related to [target=focus] and [target=mouseover] macros?
-define('SPELL_ATTR1_UNK27',                            0x08000000); // Unknown attribute 27@Attr1 DESCRIPTION Melee spell?
-define('SPELL_ATTR1_DONT_DISPLAY_IN_AURA_BAR',         0x10000000); // Hide in aura bar (client only)
-define('SPELL_ATTR1_CHANNEL_DISPLAY_SPELL_NAME',       0x20000000); // Show spell name during channel (client only)
-define('SPELL_ATTR1_ENABLE_AT_DODGE',                  0x40000000); // Enable at dodge
-define('SPELL_ATTR1_UNK31',                            0x80000000); // Unknown attribute 31@Attr1
+define('SPELL_ATTR1_DISMISS_PET',                     0x00000001); // Dismiss Pet on cast DESCRIPTION Without this attribute, summoning spells will fail if caster already has a pet
+define('SPELL_ATTR1_DRAIN_ALL_POWER',                 0x00000002); // Drain all power DESCRIPTION Ignores listed power cost and drains entire pool instead
+define('SPELL_ATTR1_CHANNELED_1',                     0x00000004); // Channeled (type 1) DESCRIPTION Both "channeled" attributes have identical handling in server & client
+define('SPELL_ATTR1_CANT_BE_REDIRECTED',              0x00000008); // Ignore redirection effects DESCRIPTION Spell will not be attracted by SPELL_MAGNET auras (Grounding Totem) - NOTE! WH interprets this flag as NO_REFLECTION
+define('SPELL_ATTR1_NO_SKILL_INCREASE',               0x00000010); // [WoWDev Wiki] Does not give a skill up point.
+define('SPELL_ATTR1_NOT_BREAK_STEALTH',               0x00000020); // Does not break stealth
+define('SPELL_ATTR1_CHANNELED_2',                     0x00000040); // Channeled (type 2) DESCRIPTION Both "channeled" attributes have identical handling in server & client
+define('SPELL_ATTR1_CANT_BE_REFLECTED',               0x00000080); // Ignore reflection effects DESCRIPTION Spell will pierce through Spell Reflection and similar - NOTE! WH interprets this flag as ALL_EFFECTS_NEGATIVE
+define('SPELL_ATTR1_CANT_TARGET_IN_COMBAT',           0x00000100); // Target cannot be in combat
+define('SPELL_ATTR1_MELEE_COMBAT_START',              0x00000200); // Starts auto-attack (client only) DESCRIPTION Caster will begin auto-attacking the target on cast
+define('SPELL_ATTR1_NO_THREAT',                       0x00000400); // Does not generate threat DESCRIPTION Also does not cause target to engage
+define('SPELL_ATTR1_DONT_REFRESH_DURATION_ON_RECAST', 0x00000800); // [WoWDev Wiki] Aura will not refresh it's duration when recast
+define('SPELL_ATTR1_IS_PICKPOCKET',                   0x00001000); // Pickpocket (client only)
+define('SPELL_ATTR1_FARSIGHT',                        0x00002000); // Farsight aura (client only)
+define('SPELL_ATTR1_CHANNEL_TRACK_TARGET',            0x00004000); // Track target while channeling DESCRIPTION While channeling, adjust facing to face target
+define('SPELL_ATTR1_DISPEL_AURAS_ON_IMMUNITY',        0x00008000); // Immunity cancels preapplied auras DESCRIPTION For immunity spells, cancel all auras that this spell would make you immune to when the spell is applied
+define('SPELL_ATTR1_UNAFFECTED_BY_SCHOOL_IMMUNE',     0x00010000); // Unaffected by school immunities DESCRIPTION Will not pierce Divine Shield, Ice Block and other full invulnerabilities
+define('SPELL_ATTR1_UNAUTOCASTABLE_BY_PET',           0x00020000); // Cannot be autocast by pet
+define('SPELL_ATTR1_PREVENTS_ANIM',                   0x00040000); // [WoWDev Wiki] Stun, Polymorph, Daze, Hex, etc. Auras apply "UNIT_FLAG_PREVENT_EMOTES_FROM_CHAT_TEXT".
+define('SPELL_ATTR1_CANT_TARGET_SELF',                0x00080000); // Cannot be self-cast
+define('SPELL_ATTR1_FINISHING_MOVE_DAMAGE',           0x00100000); // Requires combo points (type 1) - modifies effect amount
+define('SPELL_ATTR1_THREAT_ONLY_ON_MISS',             0x00200000); // [WoWDev Wiki] Untested if this implies all functions listed under SpellMissInfo aside from Miss such as Parry, Dodge, Resist, etc.
+define('SPELL_ATTR1_FINISHING_MOVE_DURATION',         0x00400000); // Requires combo points (type 2) - modifies effect duration
+define('SPELL_ATTR1_IGNORE_OWNERS_DEATH',             0x00800000); // [WoWDev Wiki] Unaffected by death of owner. Possibly works with temporary summons as well?
+define('SPELL_ATTR1_IS_FISHING',                      0x01000000); // Fishing (client only)
+define('SPELL_ATTR1_AURA_STAYS_AFTER_COMBAT',         0x02000000); // [WoWDev Wiki]
+define('SPELL_ATTR1_REQUIRE_ALL_TARGETS',             0x04000000); // [WoWDev Wiki] Related to [target=focus] and [target=mouseover] macros? Used in many vehicle type spells.
+define('SPELL_ATTR1_DISCOUNT_POWER_ON_MISS',          0x08000000); // [WoWDev Wiki] This attribute is almost exclusive with spells that consume combo-point-like secondary resources.
+define('SPELL_ATTR1_DONT_DISPLAY_IN_AURA_BAR',        0x10000000); // Hide in aura bar (client only)
+define('SPELL_ATTR1_CHANNEL_DISPLAY_SPELL_NAME',      0x20000000); // Show spell name during channel (client only)
+define('SPELL_ATTR1_ENABLE_AT_DODGE',                 0x40000000); // Enable at dodge
+define('SPELL_ATTR1_CAST_WHEN_LEARNED',               0x80000000); // [WoWDev Wiki] Cast the spell when learned.
 
-define('SPELL_ATTR2_CAN_TARGET_DEAD',                  0x00000001); // Can target dead players or corpses
-define('SPELL_ATTR2_UNK1',                             0x00000002); // Unknown attribute 1@Attr2
-define('SPELL_ATTR2_CAN_TARGET_NOT_IN_LOS',            0x00000004); // Ignore Line of Sight
-define('SPELL_ATTR2_UNK3',                             0x00000008); // Ignore aura scaling
-define('SPELL_ATTR2_DISPLAY_IN_STANCE_BAR',            0x00000010); // Show in stance bar (client only)
-define('SPELL_ATTR2_AUTOREPEAT_FLAG',                  0x00000020); // Ranged auto-attack spell
-define('SPELL_ATTR2_CANT_TARGET_TAPPED',               0x00000040); // Cannot target others' tapped units DESCRIPTION Can only target untapped units, or those tapped by caster
-define('SPELL_ATTR2_UNK7',                             0x00000080); // Unknown attribute 7@Attr2
-define('SPELL_ATTR2_UNK8',                             0x00000100); // Unknown attribute 8@Attr2
-define('SPELL_ATTR2_UNK9',                             0x00000200); // Unknown attribute 9@Attr2
-define('SPELL_ATTR2_UNK10',                            0x00000400); // Unknown attribute 10@Attr2 DESCRIPTION Related to taming?
-define('SPELL_ATTR2_HEALTH_FUNNEL',                    0x00000800); // Health Funnel
-define('SPELL_ATTR2_UNK12',                            0x00001000); // Unknown attribute 12@Attr2
-define('SPELL_ATTR2_PRESERVE_ENCHANT_IN_ARENA',        0x00002000); // Enchant persists when entering arena
-define('SPELL_ATTR2_UNK14',                            0x00004000); // Unknown attribute 14@Attr2
-define('SPELL_ATTR2_UNK15',                            0x00008000); // Unknown attribute 15@Attr2
-define('SPELL_ATTR2_TAME_BEAST',                       0x00010000); // Tame Beast
-define('SPELL_ATTR2_NOT_RESET_AUTO_ACTIONS',           0x00020000); // Don't reset swing timer DESCRIPTION Does not reset melee/ranged autoattack timer on cast
-define('SPELL_ATTR2_REQ_DEAD_PET',                     0x00040000); // Requires dead pet
-define('SPELL_ATTR2_NOT_NEED_SHAPESHIFT',              0x00080000); // Also allow outside shapeshift DESCRIPTION Even if Stances are nonzero, allow spell to be cast outside of shapeshift (though not in a different shapeshift)
-define('SPELL_ATTR2_UNK20',                            0x00100000); // Unknown attribute 20@Attr2
-define('SPELL_ATTR2_DAMAGE_REDUCED_SHIELD',            0x00200000); // Damage reduction ability DESCRIPTION Causes BG flags to be dropped if combined with ATTR1_DISPEL_AURAS_ON_IMMUNITY
-define('SPELL_ATTR2_UNK22',                            0x00400000); // Unknown attribute 22@Attr2
-define('SPELL_ATTR2_IS_ARCANE_CONCENTRATION',          0x00800000); // Arcane Concentration
-define('SPELL_ATTR2_UNK24',                            0x01000000); // Unknown attribute 24@Attr2
-define('SPELL_ATTR2_UNK25',                            0x02000000); // Unknown attribute 25@Attr2
-define('SPELL_ATTR2_UNAFFECTED_BY_AURA_SCHOOL_IMMUNE', 0x04000000); // Pierce aura application immunities DESCRIPTION Allow aura to be applied despite target being immune to new aura applications
-define('SPELL_ATTR2_UNK27',                            0x08000000); // Unknown attribute 27@Attr2
-define('SPELL_ATTR2_UNK28',                            0x10000000); // Unknown attribute 28@Attr2
-define('SPELL_ATTR2_CANT_CRIT',                        0x20000000); // Cannot critically strike
-define('SPELL_ATTR2_TRIGGERED_CAN_TRIGGER_PROC',       0x40000000); // Allow triggered spell to trigger (type 1) DESCRIPTION Without this attribute, any triggered spell will be unable to trigger other auras' procs
-define('SPELL_ATTR2_FOOD_BUFF',                        0x80000000); // Food buff (client only)
+define('SPELL_ATTR2_CAN_TARGET_DEAD',                               0x00000001); // Can target dead players or corpses
+define('SPELL_ATTR2_NO_SHAPESHIFT_UI',                              0x00000002); // [WoWDev Wiki] No shapeshift UI such as Stealth, Shadowform, Druid shapeshifts, etc. Also certain custom scripted ones for quests or other various gameplay.
+define('SPELL_ATTR2_CAN_TARGET_NOT_IN_LOS',                         0x00000004); // Ignore Line of Sight
+define('SPELL_ATTR2_ALLOW_LOW_LEVEL_BUFF',                          0x00000008); // Allow Low Level Buff
+define('SPELL_ATTR2_DISPLAY_IN_STANCE_BAR',                         0x00000010); // Show in stance bar (client only)
+define('SPELL_ATTR2_AUTOREPEAT_FLAG',                               0x00000020); // Ranged auto-attack spell
+define('SPELL_ATTR2_CANT_TARGET_TAPPED',                            0x00000040); // Cannot target others' tapped units DESCRIPTION Can only target untapped units, or those tapped by caster
+define('SPELL_ATTR2_DO_NOT_REPORT_SPELL_FAILURE',                   0x00000080); // [WoWDev Wiki] Do not report spell failure. Combat log or error string related.
+define('SPELL_ATTR2_INCLUDE_IN_ADVANCED_COMBAT_LOG',                0x00000100); // [WoWDev Wiki] Determines whether to include this aura in list of auras in SMSG_ENCOUNTER_START.
+define('SPELL_ATTR2_ALWAYS_CAST_AS_UNIT',                           0x00000200); // [WoWDev Wiki] Unclear what the differences of casting a spell in this way would do.
+define('SPELL_ATTR2_SPECIAL_TAMING_FLAG',                           0x00000400); // [WoWDev Wiki]
+define('SPELL_ATTR2_HEALTH_FUNNEL',                                 0x00000800); // Health Funnel - NOTE! WH and leak data declare this attribute NO_TARGET_PER_SECOND_COSTS, but the per sec cost shows in tooltip and all associated spells have a per sec cost.
+define('SPELL_ATTR2_CHAIN_FROM_CASTER',                             0x00001000); // [WoWDev Wiki] Effectively a point blank AoE with the source as the caster but seems to only apply to melee abilities (Ex. Cleave, Heart Strike)
+define('SPELL_ATTR2_PRESERVE_ENCHANT_IN_ARENA',                     0x00002000); // Enchant persists when entering arena - NOTE! is ENCHANT_OWN_ITEM_ONLY in Attributes leak. Both names describe mostly the same thing.
+define('SPELL_ATTR2_ALLOW_WHILE_INVISIBLE',                         0x00004000); // [WoWDev Wiki] Allow spell to be used while invisible and the many different types of invisibility as well. - NOTE! Judging by flagged spells this makes no sense for 335.
+define('SPELL_ATTR2_DO_NOT_CONSUME_IF_GAINED_DURING_CAST',          0x00008000); // [WoWDev Wiki] unused
+define('SPELL_ATTR2_TAME_BEAST',                                    0x00010000); // Tame Beast - NOTE! NO_ACTIVE_PET in modern client, but descriptor is close enough
+define('SPELL_ATTR2_NOT_RESET_AUTO_ACTIONS',                        0x00020000); // Don't reset swing timer DESCRIPTION Does not reset melee/ranged autoattack timer on cast
+define('SPELL_ATTR2_REQ_DEAD_PET',                                  0x00040000); // Requires dead pet - NOTE! both WH and leak data declare this attribute NO_JUMP_WHILE_CAST_PENDING .. whatever that means
+define('SPELL_ATTR2_NOT_NEED_SHAPESHIFT',                           0x00080000); // Also allow outside shapeshift DESCRIPTION Even if Stances are nonzero, allow spell to be cast outside of shapeshift (though not in a different shapeshift)
+define('SPELL_ATTR2_INITIATE_COMBAT_POST_CAST_ENABLES_AUTO_ATTACK', 0x00100000); // [WoWDev Wiki] Enable auto-attacks after the first spell is cast when in combat.
+define('SPELL_ATTR2_FAIL_ON_ALL_TARGETS_IMMUNE',                    0x00200000); // Fail on all targets immune DESCRIPTION Causes BG flags to be dropped if combined with ATTR1_DISPEL_AURAS_ON_IMMUNITY
+define('SPELL_ATTR2_NO_INITIAL_THREAT',                             0x00400000); // [WoWDev Wiki] Can be found on several spells that deal damage and break stealth or are affected by a particular aura.
+define('SPELL_ATTR2_IS_ARCANE_CONCENTRATION',                       0x00800000); // Arcane Concentration - NOTE! both WH and leak data declare this attribute PROC_COOLDOWN_ON_FAILURE, but it only affects Arcane Concentration as set by TC
+define('SPELL_ATTR2_ITEM_CAST_WITH_OWNER_SKILL',                    0x01000000); // [WoWDev Wiki]
+define('SPELL_ATTR2_DONT_BLOCK_MANA_REGEN',                         0x02000000); // [WoWDev Wiki] Mana regeneration is not affected.
+define('SPELL_ATTR2_UNAFFECTED_BY_AURA_SCHOOL_IMMUNE',              0x04000000); // Pierce aura application immunities DESCRIPTION Allow aura to be applied despite target being immune to new aura applications
+define('SPELL_ATTR2_IGNORE_WEAPONSKILL',                            0x08000000); // [WoWDev Wiki] Ignore skill level of a weapon.
+define('SPELL_ATTR2_NOT_AN_ACTION',                                 0x10000000); // [WoWDev Wiki] Unsure if anything besides spells and object interactions constitute an "action".
+define('SPELL_ATTR2_CANT_CRIT',                                     0x20000000); // Cannot critically strike
+define('SPELL_ATTR2_ACTIVE_THREAT',                                 0x40000000); // Active Threat
+define('SPELL_ATTR2_FOOD_BUFF',                                     0x80000000); // Food buff (client only) - NOTE! both WH and leak data declare this attribute RETAIN_ITEM_CAST .. unknown what that means
 
-define('SPELL_ATTR3_UNK0',                             0x00000001); // Unknown attribute 0@Attr3
-define('SPELL_ATTR3_IGNORE_PROC_SUBCLASS_MASK',        0x00000002); // 1 Ignores subclass mask check when checking proc
-define('SPELL_ATTR3_UNK2',                             0x00000004); // Unknown attribute 2@Attr3
-define('SPELL_ATTR3_BLOCKABLE_SPELL',                  0x00000008); // Blockable spell
-define('SPELL_ATTR3_IGNORE_RESURRECTION_TIMER',        0x00000010); // Ignore resurrection timer
-define('SPELL_ATTR3_UNK5',                             0x00000020); // Unknown attribute 5@Attr3
-define('SPELL_ATTR3_UNK6',                             0x00000040); // Unknown attribute 6@Attr3
-define('SPELL_ATTR3_STACK_FOR_DIFF_CASTERS',           0x00000080); // Stack separately for each caster
-define('SPELL_ATTR3_ONLY_TARGET_PLAYERS',              0x00000100); // Can only target players
-define('SPELL_ATTR3_TRIGGERED_CAN_TRIGGER_PROC_2',     0x00000200); // Allow triggered spell to trigger (type 2) DESCRIPTION Without this attribute, any triggered spell will be unable to trigger other auras' procs
-define('SPELL_ATTR3_MAIN_HAND',                        0x00000400); // Require main hand weapon
-define('SPELL_ATTR3_BATTLEGROUND',                     0x00000800); // Can only be cast in battleground
-define('SPELL_ATTR3_ONLY_TARGET_GHOSTS',               0x00001000); // Can only target ghost players
-define('SPELL_ATTR3_DONT_DISPLAY_CHANNEL_BAR',         0x00002000); // Do not display channel bar (client only)
-define('SPELL_ATTR3_IS_HONORLESS_TARGET',              0x00004000); // Honorless Target
-define('SPELL_ATTR3_UNK15',                            0x00008000); // Unknown attribute 15@Attr3 DESCRIPTION Auto Shoot, Shoot, Throw - ranged normal attack attribute?
-define('SPELL_ATTR3_CANT_TRIGGER_PROC',                0x00010000); // Cannot trigger procs
-define('SPELL_ATTR3_NO_INITIAL_AGGRO',                 0x00020000); // No initial aggro
-define('SPELL_ATTR3_IGNORE_HIT_RESULT',                0x00040000); // Ignore hit result DESCRIPTION Spell cannot miss, or be dodged/parried/blocked
-define('SPELL_ATTR3_DISABLE_PROC',                     0x00080000); // Cannot trigger spells during aura proc
-define('SPELL_ATTR3_DEATH_PERSISTENT',                 0x00100000); // Persists through death
-define('SPELL_ATTR3_UNK21',                            0x00200000); // Unknown attribute 21@Attr3
-define('SPELL_ATTR3_REQ_WAND',                         0x00400000); // Requires equipped Wand
-define('SPELL_ATTR3_UNK23',                            0x00800000); // Unknown attribute 23@Attr3
-define('SPELL_ATTR3_REQ_OFFHAND',                      0x01000000); // Requires offhand weapon
-define('SPELL_ATTR3_TREAT_AS_PERIODIC',                0x02000000); // Treat as periodic effect
-define('SPELL_ATTR3_CAN_PROC_WITH_TRIGGERED',          0x04000000); // Can trigger from triggered spells
-define('SPELL_ATTR3_DRAIN_SOUL',                       0x08000000); // Drain Soul
-define('SPELL_ATTR3_UNK28',                            0x10000000); // Unknown attribute 28@Attr3
-define('SPELL_ATTR3_NO_DONE_BONUS',                    0x20000000); // Damage dealt is unaffected by modifiers
-define('SPELL_ATTR3_DONT_DISPLAY_RANGE',               0x40000000); // Do not show range in tooltip (client only)
-define('SPELL_ATTR3_UNK31',                            0x80000000); // Unknown attribute 31@Attr3
+define('SPELL_ATTR3_PVP_ENABLING',                          0x00000001); // [WoWDev Wiki] Enables the PvP state when cast.
+define('SPELL_ATTR3_IGNORE_PROC_SUBCLASS_MASK',             0x00000002); // Ignores subclass mask check when checking proc
+define('SPELL_ATTR3_NO_CASTING_BAR_TEXT',                   0x00000004); // [WoWDev Wiki] No casting bar text.
+define('SPELL_ATTR3_COMPLETELY_BLOCKED',                    0x00000008); // Blockable spell
+define('SPELL_ATTR3_IGNORE_RESURRECTION_TIMER',             0x00000010); // Ignore resurrection timer
+define('SPELL_ATTR3_NO_DURABILTIY_LOSS',                    0x00000020); // [WoWDev Wiki]
+define('SPELL_ATTR3_NO_AVOIDANCE',                          0x00000040); // [WoWDev Wiki] Self descriptive. No AoE reduction modifiers will be calculated.
+define('SPELL_ATTR3_STACK_FOR_DIFF_CASTERS',                0x00000080); // Stack separately for each caster
+define('SPELL_ATTR3_ONLY_TARGET_PLAYERS',                   0x00000100); // Can only target players
+define('SPELL_ATTR3_NOT_A_PROC',                            0x00000200); // Not a Proc DESCRIPTION Without this attribute, any triggered spell will be unable to trigger other auras' procs
+define('SPELL_ATTR3_MAIN_HAND',                             0x00000400); // Require main hand weapon
+define('SPELL_ATTR3_BATTLEGROUND',                          0x00000800); // Can only be cast in battleground
+define('SPELL_ATTR3_ONLY_TARGET_GHOSTS',                    0x00001000); // Can only target ghost players
+define('SPELL_ATTR3_DONT_DISPLAY_CHANNEL_BAR',              0x00002000); // Do not display channel bar (client only)
+define('SPELL_ATTR3_IS_HONORLESS_TARGET',                   0x00004000); // Honorless Target - NOTE! HIDE_IN_RAID_FILTER in modern client. Attribute only present on Honorless Target buff.
+define('SPELL_ATTR3_NORMAL_RANGED_ATTACK',                  0x00008000); // [WoWDev Wiki] Auto Shoot, Shoot, Throw (Autoshot flag).
+define('SPELL_ATTR3_CANT_TRIGGER_PROC',                     0x00010000); // Cannot trigger procs
+define('SPELL_ATTR3_NO_INITIAL_AGGRO',                      0x00020000); // No initial aggro - [WoWDev Wiki] SPELL_ATTR3_SUPPRESS_TARGET_PROCS: This will suppress any procs the target could trigger from this spell. Similar to SPELL_ATTR3_SUPPRESS_CASTER_PROCS (0x00010000)
+define('SPELL_ATTR3_IGNORE_HIT_RESULT',                     0x00040000); // Ignore hit result DESCRIPTION Spell cannot miss, or be dodged/parried/blocked
+define('SPELL_ATTR3_DISABLE_PROC',                          0x00080000); // Cannot trigger spells during aura proc - NOTE! both WH and the leak data name this INSTANT_TARGET_PROCS .. sooo the opposite? why..?
+define('SPELL_ATTR3_DEATH_PERSISTENT',                      0x00100000); // Persists through death
+define('SPELL_ATTR3_ONLY_PROC_OUTDOORS',                    0x00200000); // [WoWDev Wiki] unused
+define('SPELL_ATTR3_REQ_WAND',                              0x00400000); // Requires equipped Wand
+define('SPELL_ATTR3_NO_DAMAGE_HISTORY',                     0x00800000); // [WoWDev Wiki] Possible combat log or scripting relation.
+define('SPELL_ATTR3_REQ_OFFHAND',                           0x01000000); // Requires offhand weapon
+define('SPELL_ATTR3_TREAT_AS_PERIODIC',                     0x02000000); // Treat as periodic effect
+define('SPELL_ATTR3_CAN_PROC_FROM_PROCS',                   0x04000000); // Can Proc From Procs
+define('SPELL_ATTR3_DRAIN_SOUL',                            0x08000000); // Drain Soul
+define('SPELL_ATTR3_IGNORE_CASTER_AND_TARGET_RESTRICTIONS', 0x10000000); // [WoWDev Wiki] Ignore caster and target restrictions. - NOTE! WH handles this attribute as 'does not appear in log' like SPELL_ATTR0_HIDE_IN_COMBAT_LOG which it handles as 'Cast time is hidden'
+define('SPELL_ATTR3_NO_DONE_BONUS',                         0x20000000); // Damage dealt is unaffected by modifiers
+define('SPELL_ATTR3_DONT_DISPLAY_RANGE',                    0x40000000); // Do not show range in tooltip (client only)
+define('SPELL_ATTR3_NOT_ON_AOE_IMMUNE',                     0x80000000); // [WoWDev Wiki] A descriptor for spells that implement Area of Effect Immunity and can serve as a handler for scripts that call for this.
 
-define('SPELL_ATTR4_IGNORE_RESISTANCES',               0x00000001); // Cannot be resisted
-define('SPELL_ATTR4_PROC_ONLY_ON_CASTER',              0x00000002); // Only proc on self-cast
-define('SPELL_ATTR4_FADES_WHILE_LOGGED_OUT',           0x00000004); // Buff expires while offline DESCRIPTION Debuffs (except Resurrection Sickness) will automatically do this
-define('SPELL_ATTR4_UNK3',                             0x00000008); // Unknown attribute 3@Attr4
-define('SPELL_ATTR4_UNK4',                             0x00000010); // Treat as delayed spell
-define('SPELL_ATTR4_UNK5',                             0x00000020); // Unknown attribute 5@Attr4
-define('SPELL_ATTR4_NOT_STEALABLE',                    0x00000040); // Aura cannot be stolen
-define('SPELL_ATTR4_CAN_CAST_WHILE_CASTING',           0x00000080); // Can be cast while casting DESCRIPTION Ignores already in-progress cast and still casts
-define('SPELL_ATTR4_FIXED_DAMAGE',                     0x00000100); // Deals fixed damage
-define('SPELL_ATTR4_TRIGGER_ACTIVATE',                 0x00000200); // Spell is initially disabled (client only)
-define('SPELL_ATTR4_SPELL_VS_EXTEND_COST',             0x00000400); // Attack speed modifies cost DESCRIPTION Adds 10 to power cost for each 1s of weapon speed
-define('SPELL_ATTR4_UNK11',                            0x00000800); // Unknown attribute 11@Attr4
-define('SPELL_ATTR4_UNK12',                            0x00001000); // Unknown attribute 12@Attr4
-define('SPELL_ATTR4_UNK13',                            0x00002000); // Unknown attribute 13@Attr4
-define('SPELL_ATTR4_DAMAGE_DOESNT_BREAK_AURAS',        0x00004000); // Damage does not break auras
-define('SPELL_ATTR4_UNK15',                            0x00008000); // Unknown attribute 15@Attr4
-define('SPELL_ATTR4_NOT_USABLE_IN_ARENA',              0x00010000); // Not usable in arena DESCRIPTION Makes spell unusable despite CD <= 10min
-define('SPELL_ATTR4_USABLE_IN_ARENA',                  0x00020000); // Usable in arena DESCRIPTION Makes spell usable despite CD > 10min
-define('SPELL_ATTR4_AREA_TARGET_CHAIN',                0x00040000); // Chain area targets DESCRIPTION [NYI] Hits area targets over time instead of all at once
-define('SPELL_ATTR4_UNK19',                            0x00080000); // Unknown attribute 19@Attr4
-define('SPELL_ATTR4_NOT_CHECK_SELFCAST_POWER',         0x00100000); // Allow self-cast to override stronger aura (client only)
-define('SPELL_ATTR4_UNK21',                            0x00200000); // Keep when entering arena
-define('SPELL_ATTR4_UNK22',                            0x00400000); // Unknown attribute 22@Attr4
-define('SPELL_ATTR4_CANT_TRIGGER_ITEM_SPELLS',         0x00800000); // Cannot trigger item spells
-define('SPELL_ATTR4_UNK24',                            0x01000000); // Unknown attribute 24@Attr4 DESCRIPTION Shoot-type spell?
-define('SPELL_ATTR4_IS_PET_SCALING',                   0x02000000); // Pet Scaling aura
-define('SPELL_ATTR4_CAST_ONLY_IN_OUTLAND',             0x04000000); // Only in Outland/Northrend
-define('SPELL_ATTR4_INHERIT_CRIT_FROM_AURA',           0x08000000); // Inherit critical chance from triggering aura
-define('SPELL_ATTR4_UNK28',                            0x10000000); // Unknown attribute 28@Attr4
-define('SPELL_ATTR4_UNK29',                            0x20000000); // Unknown attribute 29@Attr4
-define('SPELL_ATTR4_UNK30',                            0x40000000); // Unknown attribute 30@Attr4
-define('SPELL_ATTR4_UNK31',                            0x80000000); // Unknown attribute 31@Attr4
+define('SPELL_ATTR4_IGNORE_RESISTANCES',        0x00000001); // Cannot be resisted - NOTE! WH correctly handles this as NO_CAST_LOG and spells with this attribute do not show an "[Entity] casts [spell] at [target]" message n combat log
+define('SPELL_ATTR4_PROC_ONLY_ON_CASTER',       0x00000002); // Only proc on self-cast - NOTE! also named CLASS_TRIGGER_ONLY_ON_TARGET
+define('SPELL_ATTR4_FADES_WHILE_LOGGED_OUT',    0x00000004); // Buff expires while offline DESCRIPTION Debuffs (except Resurrection Sickness) will automatically do this
+define('SPELL_ATTR4_NO_HELPFUL_THREAT',         0x00000008); // [WoWDev Wiki]
+define('SPELL_ATTR4_NO_HARMFUL_THREAT',         0x00000010); // [WoWDev Wiki] May influence certain situations in towns with guard aggro in respect to PvP.
+define('SPELL_ATTR4_ALLOW_CLIENT_TARGETING',    0x00000020); // [WoWDev Wiki] Allow client targeting. Applies only to pet spells, if this is not applied then opcode CMSG_PET_ACTION is sent instead of CMSG_PET_CAST_SPELL.
+define('SPELL_ATTR4_NOT_STEALABLE',             0x00000040); // Aura cannot be stolen
+define('SPELL_ATTR4_CAN_CAST_WHILE_CASTING',    0x00000080); // Can be cast while casting DESCRIPTION Ignores already in-progress cast and still casts
+define('SPELL_ATTR4_FIXED_DAMAGE',              0x00000100); // Deals fixed damage
+define('SPELL_ATTR4_TRIGGER_ACTIVATE',          0x00000200); // Spell is initially disabled (client only)
+define('SPELL_ATTR4_SPELL_VS_EXTEND_COST',      0x00000400); // Attack speed modifies cost DESCRIPTION Adds 10 to power cost for each 1s of weapon speed
+define('SPELL_ATTR4_NO_PARTIAL_IMMUNITY',       0x00000800); // [WoWDev Wiki]
+define('SPELL_ATTR4_AURA_IS_BUFF',              0x00001000); // [WoWDev Wiki] Mostly applied to spells that would result in such spell showing as a debuff.
+define('SPELL_ATTR4_DO_NOT_LOG_CASTER',         0x00002000); // [WoWDev Wiki] No caster object is sent to client combat log.
+define('SPELL_ATTR4_DAMAGE_DOESNT_BREAK_AURAS', 0x00004000); // Damage does not break auras - NOTE! also named REACTIVE_DAMAGE_PROC
+define('SPELL_ATTR4_NOT_IN_SPELLBOOK',          0x00008000); // [WoWDev Wiki]
+define('SPELL_ATTR4_NOT_USABLE_IN_ARENA',       0x00010000); // Not usable in arena DESCRIPTION Makes spell unusable despite CD <= 10min
+define('SPELL_ATTR4_USABLE_IN_ARENA',           0x00020000); // Usable in arena DESCRIPTION Makes spell usable despite CD > 10min
+define('SPELL_ATTR4_AREA_TARGET_CHAIN',         0x00040000); // Chain area targets DESCRIPTION [NYI] Hits area targets over time instead of all at once
+define('SPELL_ATTR4_ALLOW_PROC_WHILE_SITTING',  0x00080000); // [WoWDev Wiki]
+define('SPELL_ATTR4_NOT_CHECK_SELFCAST_POWER',  0x00100000); // Allow self-cast to override stronger aura (client only) - NOTE! modern name AURA_NEVER_BOUNCES (similar meaning)
+define('SPELL_ATTR4_DONT_REMOVE_IN_ARENA',      0x00200000); // Keep when entering arena
+define('SPELL_ATTR4_PROC_SUPPRESS_SWING_ANIM',  0x00400000); // [WoWDev Wiki] Disables client side weapon swing animation.
+define('SPELL_ATTR4_CANT_TRIGGER_ITEM_SPELLS',  0x00800000); // Cannot trigger item spells
+define('SPELL_ATTR4_AUTO_RANGED_COMBAT',        0x01000000); // [WoWDev Wiki]
+define('SPELL_ATTR4_IS_PET_SCALING',            0x02000000); // Pet Scaling aura
+define('SPELL_ATTR4_CAST_ONLY_IN_OUTLAND',      0x04000000); // Only in Outland/Northrend - NOTE! modern client name is ONLY_FLYING_AREAS (similar, more correct), WH is "Allow Equip While Casting", (wtf, seriously)
+define('SPELL_ATTR4_FORCE_DISPLAY_CASTBAR',     0x08000000); //
+define('SPELL_ATTR4_IGNORE_COMBAT_TIMER',       0x10000000); // [WoWDev Wiki]
+define('SPELL_ATTR4_AURA_BOUNCE_FAILS_SPELL',   0x20000000); // [WoWDev Wiki]
+define('SPELL_ATTR4_OBSOLETE',                  0x40000000); // [WoWDev Wiki] Deprecates the spell making it greyed out and gives "You can't use that here" error. Still usable with the triggered flag command though.
+define('SPELL_ATTR4_USE_FACING_FROM_SPELL',     0x80000000); // [WoWDev Wiki] Affects orientation. The value used is likely related to FacingCasterFlags in Spell.dbc for 3.3.5.
 
-define('SPELL_ATTR5_CAN_CHANNEL_WHEN_MOVING',          0x00000001); // Can be channeled while moving
-define('SPELL_ATTR5_NO_REAGENT_WHILE_PREP',            0x00000002); // No reagents during arena preparation
-define('SPELL_ATTR5_REMOVE_ON_ARENA_ENTER',            0x00000004); // Remove when entering arena DESCRIPTION Force this aura to be removed on entering arena, regardless of other properties
-define('SPELL_ATTR5_USABLE_WHILE_STUNNED',             0x00000008); // Usable while stunned
-define('SPELL_ATTR5_UNK4',                             0x00000010); // Unknown attribute 4@Attr5
-define('SPELL_ATTR5_SINGLE_TARGET_SPELL',              0x00000020); // Single-target aura DESCRIPTION Remove previous application to another unit if applied
-define('SPELL_ATTR5_UNK6',                             0x00000040); // Unknown attribute 6@Attr5
-define('SPELL_ATTR5_UNK7',                             0x00000080); // Unknown attribute 7@Attr5
-define('SPELL_ATTR5_UNK8',                             0x00000100); // Unknown attribute 8@Attr5
-define('SPELL_ATTR5_START_PERIODIC_AT_APPLY',          0x00000200); // Immediately do periodic tick on apply
-define('SPELL_ATTR5_HIDE_DURATION',                    0x00000400); // Do not send aura duration to client
-define('SPELL_ATTR5_ALLOW_TARGET_OF_TARGET_AS_TARGET', 0x00000800); // Auto-target target of target (client only)
-define('SPELL_ATTR5_UNK12',                            0x00001000); // Unknown attribute 12@Attr5 DESCRIPTION Cleave related?
-define('SPELL_ATTR5_HASTE_AFFECT_DURATION',            0x00002000); // Duration scales with Haste Rating
-define('SPELL_ATTR5_UNK14',                            0x00004000); // Unknown attribute 14@Attr5
-define('SPELL_ATTR5_UNK15',                            0x00008000); // Unknown attribute 15@Attr5 DESCRIPTION Related to multi-target spells?
-define('SPELL_ATTR5_UNK16',                            0x00010000); // Unknown attribute 16@Attr5
-define('SPELL_ATTR5_USABLE_WHILE_FEARED',              0x00020000); // Usable while feared
-define('SPELL_ATTR5_USABLE_WHILE_CONFUSED',            0x00040000); // Usable while confused
-define('SPELL_ATTR5_DONT_TURN_DURING_CAST',            0x00080000); // Do not auto-turn while casting
-define('SPELL_ATTR5_UNK20',                            0x00100000); // Unknown attribute 20@Attr5
-define('SPELL_ATTR5_UNK21',                            0x00200000); // Unknown attribute 21@Attr5
-define('SPELL_ATTR5_UNK22',                            0x00400000); // Unknown attribute 22@Attr5
-define('SPELL_ATTR5_UNK23',                            0x00800000); // Unknown attribute 23@Attr5
-define('SPELL_ATTR5_UNK24',                            0x01000000); // Unknown attribute 24@Attr5
-define('SPELL_ATTR5_UNK25',                            0x02000000); // Unknown attribute 25@Attr5
-define('SPELL_ATTR5_SKIP_CHECKCAST_LOS_CHECK',         0x04000000); // Ignore line of sight checks
-define('SPELL_ATTR5_DONT_SHOW_AURA_IF_SELF_CAST',      0x08000000); // Don't show aura if self-cast (client only)
-define('SPELL_ATTR5_DONT_SHOW_AURA_IF_NOT_SELF_CAST',  0x10000000); // Don't show aura unless self-cast (client only)
-define('SPELL_ATTR5_UNK29',                            0x20000000); // Unknown attribute 29@Attr5
-define('SPELL_ATTR5_UNK30',                            0x40000000); // Unknown attribute 30@Attr5
-define('SPELL_ATTR5_UNK31',                            0x80000000); // Unknown attribute 31@Attr5 DESCRIPTION Forces nearby enemies to attack caster?
+define('SPELL_ATTR5_CAN_CHANNEL_WHEN_MOVING',                        0x00000001); // Can be channeled while moving
+define('SPELL_ATTR5_NO_REAGENT_WHILE_PREP',                          0x00000002); // No reagents during arena preparation
+define('SPELL_ATTR5_REMOVE_ON_ARENA_ENTER',                          0x00000004); // Remove when entering arena DESCRIPTION Force this aura to be removed on entering arena, regardless of other properties
+define('SPELL_ATTR5_USABLE_WHILE_STUNNED',                           0x00000008); // Usable while stunned
+define('SPELL_ATTR5_TRIGGERS_CHANNELING',                            0x00000010); // [WoWDev Wiki] Likely more script oriented.
+define('SPELL_ATTR5_SINGLE_TARGET_SPELL',                            0x00000020); // Single-target aura DESCRIPTION Remove previous application to another unit if applied
+define('SPELL_ATTR5_IGNORE_AREA_EFFECT_PVP_CHECK',                   0x00000040); // [WoWDev Wiki] Possible world PvP flag for objectives such as Spirit Towers?
+define('SPELL_ATTR5_NOT_ON_PLAYER',                                  0x00000080); // [WoWDev Wiki] Opposite of SPELL_ATTR3_ONLY_TARGET_PLAYERS
+define('SPELL_ATTR5_CANT_TARGET_PLAYER_CONTROLLED',                  0x00000100); // Cannot target player controlled units but can target players
+define('SPELL_ATTR5_START_PERIODIC_AT_APPLY',                        0x00000200); // Immediately do periodic tick on apply
+define('SPELL_ATTR5_HIDE_DURATION',                                  0x00000400); // Do not send aura duration to client
+define('SPELL_ATTR5_ALLOW_TARGET_OF_TARGET_AS_TARGET',               0x00000800); // Auto-target target of target (client only)
+define('SPELL_ATTR5_MELEE_CHAIN_TARGETING',                          0x00001000); // [WoWDev Wiki] Cleave related?
+define('SPELL_ATTR5_HASTE_AFFECT_DURATION',                          0x00002000); // Duration scales with Haste Rating
+define('SPELL_ATTR5_NOT_USABLE_WHILE_CHARMED',                       0x00004000); // Charmed units cannot cast this spell
+define('SPELL_ATTR5_TREAT_AS_AREA_EFFECT',                           0x00008000); // [WoWDev Wiki] Related to multi-target spells?
+define('SPELL_ATTR5_AURA_AFFECTS_NOT_JUST_REQ_EQUIPPED_ITEM',        0x00010000); // [WoWDev Wiki]
+define('SPELL_ATTR5_USABLE_WHILE_FEARED',                            0x00020000); // Usable while feared
+define('SPELL_ATTR5_USABLE_WHILE_CONFUSED',                          0x00040000); // Usable while confused
+define('SPELL_ATTR5_DONT_TURN_DURING_CAST',                          0x00080000); // Do not auto-turn while casting
+define('SPELL_ATTR5_DO_NOT_ATTEMPT_A_PET_RESUMMON_WHEN_DISMOUNTING', 0x00100000); // [WoWDev Wiki]
+define('SPELL_ATTR5_IGNORE_TARGET_REQUIREMENTS',                     0x00200000); // [WoWDev Wiki]
+define('SPELL_ATTR5_NOT_ON_TRIVIAL',                                 0x00400000); // [WoWDev Wiki]
+define('SPELL_ATTR5_NO_PARTIAL_RESISTS',                             0x00800000); // [WoWDev Wiki] Spell will either be fully resisted or deal the full amount of damage.
+define('SPELL_ATTR5_IGNORE_CASTER_REQUIREMENTS',                     0x01000000); // [WoWDev Wiki]
+define('SPELL_ATTR5_ALWAYS_LINE_OF_SIGHT',                           0x02000000); // [WoWDev Wiki] Constant line of sight required for spell duration.
+define('SPELL_ATTR5_SKIP_CHECKCAST_LOS_CHECK',                       0x04000000); // Ignore line of sight checks
+define('SPELL_ATTR5_DONT_SHOW_AURA_IF_SELF_CAST',                    0x08000000); // Don't show aura if self-cast (client only)
+define('SPELL_ATTR5_DONT_SHOW_AURA_IF_NOT_SELF_CAST',                0x10000000); // Don't show aura unless self-cast (client only)
+define('SPELL_ATTR5_AURA_UNIQUE_PER_CASTER',                         0x20000000); // [WoWDev Wiki] Could be used for debuff grouping.
+define('SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE',                     0x40000000); // [WoWDev Wiki] Likely refers to the Projected Texture setting and will cause this spell to ignore its value.
+define('SPELL_ATTR5_ADD_MELEE_HIT_RATING',                           0x80000000); // [WoWDev Wiki] (Forces nearby enemies to attack caster?)
 
-define('SPELL_ATTR6_DONT_DISPLAY_COOLDOWN',            0x00000001); // Don't display cooldown (client only)
-define('SPELL_ATTR6_ONLY_IN_ARENA',                    0x00000002); // Only usable in arena
-define('SPELL_ATTR6_IGNORE_CASTER_AURAS',              0x00000004); // Ignore all preventing caster auras
-define('SPELL_ATTR6_ASSIST_IGNORE_IMMUNE_FLAG',        0x00000008); // Ignore immunity flags when assisting
-define('SPELL_ATTR6_UNK4',                             0x00000010); // Unknown attribute 4@Attr6
-define('SPELL_ATTR6_DONT_CONSUME_PROC_CHARGES',        0x00000020); // Don't consume proc charges
-define('SPELL_ATTR6_USE_SPELL_CAST_EVENT',             0x00000040); // Generate spell_cast event instead of aura_start (client only)
-define('SPELL_ATTR6_UNK7',                             0x00000080); // Unknown attribute 7@Attr6
-define('SPELL_ATTR6_CANT_TARGET_CROWD_CONTROLLED',     0x00000100); // Do not implicitly target in CC DESCRIPTION Implicit targeting (chaining and area targeting) will not impact crowd controlled targets
-define('SPELL_ATTR6_UNK9',                             0x00000200); // Unknown attribute 9@Attr6
-define('SPELL_ATTR6_CAN_TARGET_POSSESSED_FRIENDS',     0x00000400); // Can target possessed friends DESCRIPTION [NYI]
-define('SPELL_ATTR6_NOT_IN_RAID_INSTANCE',             0x00000800); // Unusable in raid instances
-define('SPELL_ATTR6_CASTABLE_WHILE_ON_VEHICLE',        0x00001000); // Castable while caster is on vehicle
-define('SPELL_ATTR6_CAN_TARGET_INVISIBLE',             0x00002000); // Can target invisible units
-define('SPELL_ATTR6_UNK14',                            0x00004000); // Unknown attribute 14@Attr6
-define('SPELL_ATTR6_UNK15',                            0x00008000); // Unknown attribute 15@Attr6
-define('SPELL_ATTR6_UNK16',                            0x00010000); // Unknown attribute 16@Attr6
-define('SPELL_ATTR6_UNK17',                            0x00020000); // Unknown attribute 17@Attr6 DESCRIPTION Mount related?
-define('SPELL_ATTR6_CAST_BY_CHARMER',                  0x00040000); // Spell is cast by charmer DESCRIPTION Client will prevent casting if not possessed, charmer will be caster for all intents and purposes
-define('SPELL_ATTR6_UNK19',                            0x00080000); // Unknown attribute 19@Attr6
-define('SPELL_ATTR6_ONLY_VISIBLE_TO_CASTER',           0x00100000); // Only visible to caster (client only)
-define('SPELL_ATTR6_CLIENT_UI_TARGET_EFFECTS',         0x00200000); // Client UI target effects (client only)
-define('SPELL_ATTR6_UNK22',                            0x00400000); // Unknown attribute 22@Attr6
-define('SPELL_ATTR6_UNK23',                            0x00800000); // Unknown attribute 23@Attr6
-define('SPELL_ATTR6_CAN_TARGET_UNTARGETABLE',          0x01000000); // Can target untargetable units
-define('SPELL_ATTR6_NOT_RESET_SWING_IF_INSTANT',       0x02000000); // Do not reset swing timer if cast time is instant
-define('SPELL_ATTR6_UNK26',                            0x04000000); // Unknown attribute 26@Attr6 DESCRIPTION Player castable buff?
-define('SPELL_ATTR6_LIMIT_PCT_HEALING_MODS',           0x08000000); // Limit applicable %healing modifiers DESCRIPTION This prevents certain healing modifiers from applying - see implementation if you really care about details
-define('SPELL_ATTR6_UNK28',                            0x10000000); // Unknown attribute 28@Attr6 DESCRIPTION Death grip?
-define('SPELL_ATTR6_LIMIT_PCT_DAMAGE_MODS',            0x20000000); // Limit applicable %damage modifiers DESCRIPTION This prevents certain damage modifiers from applying - see implementation if you really care about details
-define('SPELL_ATTR6_UNK30',                            0x40000000); // Unknown attribute 30@Attr6
-define('SPELL_ATTR6_IGNORE_CATEGORY_COOLDOWN_MODS',    0x80000000); // Ignore cooldown modifiers for category cooldown
+define('SPELL_ATTR6_DONT_DISPLAY_COOLDOWN',                           0x00000001); // Don't display cooldown (client only)
+define('SPELL_ATTR6_ONLY_IN_ARENA',                                   0x00000002); // Only usable in arena
+define('SPELL_ATTR6_IGNORE_CASTER_AURAS',                             0x00000004); // Ignore all preventing caster auras - NOTE! leak Data and WH name this NOT_AN_ATTACK
+define('SPELL_ATTR6_ASSIST_IGNORE_IMMUNE_FLAG',                       0x00000008); // Ignore immunity flags when assisting
+define('SPELL_ATTR6_IGNORE_FOR_MOD_TIME_RATE',                        0x00000010); // [WoWDev Wiki]
+define('SPELL_ATTR6_DONT_CONSUME_PROC_CHARGES',                       0x00000020); // Don't consume proc charges
+define('SPELL_ATTR6_USE_SPELL_CAST_EVENT',                            0x00000040); // Generate spell_cast event instead of aura_start (client only) - NOTE! FLOATING_COMBAT_TEXT_ON_CAST in modern client, but visual UI procs are not in 335
+define('SPELL_ATTR6_AURA_IS_WEAPON_PROC',                             0x00000080); // [WoWDev Wiki]
+define('SPELL_ATTR6_CANT_TARGET_CROWD_CONTROLLED',                    0x00000100); // Do not implicitly target in CC DESCRIPTION Implicit targeting (chaining and area targeting) will not impact crowd controlled targets
+define('SPELL_ATTR6_ALLOW_ON_CHARMED_TARGETS',                        0x00000200); // [WoWDev Wiki]
+define('SPELL_ATTR6_CAN_TARGET_POSSESSED_FRIENDS',                    0x00000400); // Can target possessed friends DESCRIPTION [NYI] - NOTE! leak data and WH name this NO_AURA_LOG and it really prevents aura apply/remove messages in combat log
+define('SPELL_ATTR6_NOT_IN_RAID_INSTANCE',                            0x00000800); // Unusable in raid instances
+define('SPELL_ATTR6_CASTABLE_WHILE_ON_VEHICLE',                       0x00001000); // Castable while caster is on vehicle
+define('SPELL_ATTR6_CAN_TARGET_INVISIBLE',                            0x00002000); // Can target invisible units
+define('SPELL_ATTR6_AI_PRIMARY_RANGED_ATTACK',                        0x00004000); // [WoWDev Wiki] Related to Shoot? Needs description.
+define('SPELL_ATTR6_NO_PUSHBACK',                                     0x00008000); // [WoWDev Wiki]
+define('SPELL_ATTR6_NO_JUMP_PATHING',                                 0x00010000); // [WoWDev Wiki]
+define('SPELL_ATTR6_ALLOW_EQUIP_WHILE_CASTING',                       0x00020000); // [WoWDev Wiki] Mount related?
+define('SPELL_ATTR6_CAST_BY_CHARMER',                                 0x00040000); // Spell is cast by charmer DESCRIPTION Client will prevent casting if not possessed, charmer will be caster for all intents and purposes
+define('SPELL_ATTR6_DELAY_COMBAT_TIMER_DURING_CAST',                  0x00080000); // [WoWDev Wiki]
+define('SPELL_ATTR6_ONLY_VISIBLE_TO_CASTER',                          0x00100000); // Only visible to caster (client only)
+define('SPELL_ATTR6_CLIENT_UI_TARGET_EFFECTS',                        0x00200000); // Client UI target effects (client only) - NOTE! SHOW_MECHANIC_AS_COMBAT_TEXT in modern client .. neither descriptor seems to be true
+define('SPELL_ATTR6_ABSORB_CANNOT_BE_IGNORE',                         0x00400000); // [WoWDev Wiki]
+define('SPELL_ATTR6_TAPS_IMMEDIATELY',                                0x00800000); // [WoWDev Wiki]
+define('SPELL_ATTR6_CAN_TARGET_UNTARGETABLE',                         0x01000000); // Can target untargetable units
+define('SPELL_ATTR6_NOT_RESET_SWING_IF_INSTANT',                      0x02000000); // Do not reset swing timer if cast time is instant
+define('SPELL_ATTR6_VEHICLE_IMMUNITY_CATEGORY',                       0x04000000); // [WoWDev Wiki] immunity to some buffs for some vehicles.
+define('SPELL_ATTR6_LIMIT_PCT_HEALING_MODS',                          0x08000000); // Limit applicable %healing modifiers DESCRIPTION This prevents certain healing modifiers from applying - see implementation if you really care about details
+define('SPELL_ATTR6_DO_NOT_AUTO_SELECT_TARGET_WITH_INITIATES_COMBAT', 0x10000000); // [WoWDev Wiki] Death grip?
+define('SPELL_ATTR6_LIMIT_PCT_DAMAGE_MODS',                           0x20000000); // Limit applicable %damage modifiers DESCRIPTION This prevents certain damage modifiers from applying - see implementation if you really care about details
+define('SPELL_ATTR6_DISABLE_TIED_EFFECT_POINTS',                      0x40000000); // [WoWDev Wiki] The value used is likely from the SpellEffect column EffectBasePoints
+define('SPELL_ATTR6_IGNORE_CATEGORY_COOLDOWN_MODS',                   0x80000000); // Ignore cooldown modifiers for category cooldown
 
-define('SPELL_ATTR7_UNK0',                             0x00000001); // Unknown attribute 0@Attr7
-define('SPELL_ATTR7_IGNORE_DURATION_MODS',             0x00000002); // Ignore duration modifiers
-define('SPELL_ATTR7_REACTIVATE_AT_RESURRECT',          0x00000004); // Reactivate at resurrect (client only)
-define('SPELL_ATTR7_IS_CHEAT_SPELL',                   0x00000008); // Is cheat spell DESCRIPTION Cannot cast if caster doesn't have UnitFlag2 & UNIT_FLAG2_ALLOW_CHEAT_SPELLS
-define('SPELL_ATTR7_UNK4',                             0x00000010); // Unknown attribute 4@Attr7 DESCRIPTION Soulstone related?
-define('SPELL_ATTR7_SUMMON_PLAYER_TOTEM',              0x00000020); // Summons player-owned totem
-define('SPELL_ATTR7_NO_PUSHBACK_ON_DAMAGE',            0x00000040); // Damage dealt by this does not cause spell pushback
-define('SPELL_ATTR7_UNK7',                             0x00000080); // Unknown attribute 7@Attr7
-define('SPELL_ATTR7_HORDE_ONLY',                       0x00000100); // Horde only
-define('SPELL_ATTR7_ALLIANCE_ONLY',                    0x00000200); // Alliance only
-define('SPELL_ATTR7_DISPEL_CHARGES',                   0x00000400); // Dispel/Spellsteal remove individual charges
-define('SPELL_ATTR7_INTERRUPT_ONLY_NONPLAYER',         0x00000800); // Only interrupt non-player casting
-define('SPELL_ATTR7_UNK12',                            0x00001000); // Unknown attribute 12@Attr7
-define('SPELL_ATTR7_UNK13',                            0x00002000); // Unknown attribute 13@Attr7
-define('SPELL_ATTR7_UNK14',                            0x00004000); // Unknown attribute 14@Attr7
-define('SPELL_ATTR7_UNK15',                            0x00008000); // Unknown attribute 15@Attr7 DESCRIPTION Exorcism - guaranteed crit vs families?
-define('SPELL_ATTR7_CAN_RESTORE_SECONDARY_POWER',      0x00010000); // Can restore secondary power DESCRIPTION Only spells with this attribute can replenish a non-active power type
-define('SPELL_ATTR7_UNK17',                            0x00020000); // Unknown attribute 17@Attr7
-define('SPELL_ATTR7_HAS_CHARGE_EFFECT',                0x00040000); // Has charge effect
-define('SPELL_ATTR7_ZONE_TELEPORT',                    0x00080000); // Is zone teleport
-define('SPELL_ATTR7_UNK20',                            0x00100000); // Unknown attribute 20@Attr7 DESCRIPTION Invulnerability related?
-define('SPELL_ATTR7_UNK21',                            0x00200000); // Unknown attribute 21@Attr7
-define('SPELL_ATTR7_IGNORE_COLD_WEATHER_FLYING',       0x00400000); // Ignore cold weather flying restriction DESCRIPTION Set for loaner mounts, allows them to be used despite lacking required flight skill
-define('SPELL_ATTR7_UNK23',                            0x00800000); // Unknown attribute 23@Attr7
-define('SPELL_ATTR7_UNK24',                            0x01000000); // Unknown attribute 24@Attr7
-define('SPELL_ATTR7_UNK25',                            0x02000000); // Unknown attribute 25@Attr7
-define('SPELL_ATTR7_UNK26',                            0x04000000); // Unknown attribute 26@Attr7
-define('SPELL_ATTR7_UNK27',                            0x08000000); // Unknown attribute 27@Attr7
-define('SPELL_ATTR7_CONSOLIDATED_RAID_BUFF',           0x10000000); // Consolidate in raid buff frame (client only)
-define('SPELL_ATTR7_UNK29',                            0x20000000); // Unknown attribute 29@Attr7
-define('SPELL_ATTR7_UNK30',                            0x40000000); // Unknown attribute 30@Attr7
-define('SPELL_ATTR7_CLIENT_INDICATOR',                 0x80000000); // Client indicator (client only)
+define('SPELL_ATTR7_ALLOW_SPELL_REFLECTION',                        0x00000001); // [WoWDev Wiki] Allow spell to be reflected. Will likely interfere if used with SPELL_ATTR1_CANT_BE_REFLECTED.
+define('SPELL_ATTR7_IGNORE_DURATION_MODS',                          0x00000002); // Ignore duration modifiers
+define('SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD',                       0x00000004); // Reactivate at resurrect (client only)
+define('SPELL_ATTR7_IS_CHEAT_SPELL',                                0x00000008); // Is cheat spell DESCRIPTION Cannot cast if caster doesn't have UnitFlag2 & UNIT_FLAG2_ALLOW_CHEAT_SPELLS
+define('SPELL_ATTR7_TREAT_AS_RAID_BUFF',                            0x00000010); // [WoWDev Wiki] Spell assumes certain properties that would classify it as a "raid buff". (This is only a guess.)
+define('SPELL_ATTR7_SUMMON_PLAYER_TOTEM',                           0x00000020); // Summons player-owned totem
+define('SPELL_ATTR7_NO_PUSHBACK_ON_DAMAGE',                         0x00000040); // Damage dealt by this does not cause spell pushback
+define('SPELL_ATTR7_PREPARE_FOR_VEHICLE_CONTROL_END',               0x00000080); // [WoWDev Wiki] Attribute is most likely server side only.
+define('SPELL_ATTR7_HORDE_ONLY',                                    0x00000100); // Horde only
+define('SPELL_ATTR7_ALLIANCE_ONLY',                                 0x00000200); // Alliance only
+define('SPELL_ATTR7_DISPEL_CHARGES',                                0x00000400); // Dispel/Spellsteal remove individual charges
+define('SPELL_ATTR7_INTERRUPT_ONLY_NONPLAYER',                      0x00000800); // Only interrupt non-player casting
+define('SPELL_ATTR7_CAN_CAUSE_SILENCE',                             0x00001000); // [WoWDev Wiki] Will only Silence NPCs/creatures. (Not confirmed.)
+define('SPELL_ATTR7_NO_UI_NOT_INTERRUPTIBLE',                       0x00002000); // [WoWDev Wiki] Can always be interrupted, even if caster is immune.
+define('SPELL_ATTR7_RECAST_ON_RESUMMON',                            0x00004000); // [WoWDev Wiki] only on 52150 Raise Dead.
+define('SPELL_ATTR7_RESET_SWING_TIMER_AT_SPELL_START',              0x00008000); // [WoWDev Wiki] (Exorcism - guaranteed crit vs families?)
+define('SPELL_ATTR7_CAN_RESTORE_SECONDARY_POWER',                   0x00010000); // Can restore secondary power DESCRIPTION Only spells with this attribute can replenish a non-active power type - NOTE! replaed with ONLY_IN_SPELLBOOK_UNTIL_LEARNED in modern client
+define('SPELL_ATTR7_DO_NOT_LOG_PVP_KILL',                           0x00020000); // [WoWDev Wiki]
+define('SPELL_ATTR7_HAS_CHARGE_EFFECT',                             0x00040000); // Has charge effect
+define('SPELL_ATTR7_ZONE_TELEPORT',                                 0x00080000); // Is zone teleport - NOTE! REPORT_SPELL_FAILURE_TO_UNIT_TARGET in modern client, but may still serve the same purpose as teleport spell ofter use custom error messages
+define('SPELL_ATTR7_NO_CLIENT_FAIL_WHILE_STUNNED_FLEEING_CONFUSED', 0x00100000); // [WoWDev Wiki] Client will skip or bypass checking for stunned, fleeing, and confused states.
+define('SPELL_ATTR7_RETAIN_COOLDOWN_THROUGH_LOAD',                  0x00200000); // [WoWDev Wiki]
+define('SPELL_ATTR7_IGNORE_COLD_WEATHER_FLYING',                    0x00400000); // Ignore cold weather flying restriction DESCRIPTION Set for loaner mounts, allows them to be used despite lacking required flight skill
+define('SPELL_ATTR7_CANT_DODGE',                                    0x00800000); // Spell cannot be dodged
+define('SPELL_ATTR7_CANT_PARRY',                                    0x01000000); // Spell cannot be parried
+define('SPELL_ATTR7_CANT_MISS',                                     0x02000000); // Spell cannot be missed
+define('SPELL_ATTR7_TREAT_AS_NPC_AOE',                              0x04000000); // [WoWDev Wiki]
+define('SPELL_ATTR7_BYPASS_NO_RESURRECT_AURA',                      0x08000000); // Bypasses the prevent resurrection aura
+define('SPELL_ATTR7_CONSOLIDATED_RAID_BUFF',                        0x10000000); // Consolidate in raid buff frame (client only)
+define('SPELL_ATTR7_REFLECTION_ONLY_DEFENDS',                       0x20000000); // [WoWDev Wiki] This possibly allows for a spell to be reflected but not damage the target and instead act more as a deflect.
+define('SPELL_ATTR7_CAN_PROC_FROM_SUPPRESSED_TARGET_PROCS',         0x40000000); // [WoWDev Wiki]
+define('SPELL_ATTR7_CLIENT_INDICATOR',                              0x80000000); // Client indicator (client only)
 
+define('SPELL_ATTR0_CU_ENCHANT_PROC',                   0x00000001); // Triggered by an on-hit weapon enchant
+define('SPELL_ATTR0_CU_CONE_BACK',                      0x00000002); // Cone targeting faces away from the caster
+define('SPELL_ATTR0_CU_CONE_LINE',                      0x00000004); // Cone is a narrow line instead of a wide arc
+define('SPELL_ATTR0_CU_SHARE_DAMAGE',                   0x00000008); // Damage/healing is divided evenly among all targets
+define('SPELL_ATTR0_CU_NO_INITIAL_THREAT',              0x00000010); // Initial cast generates no threat
+define('SPELL_ATTR0_CU_AURA_CC',                        0x00000020); // Aura counts as crowd control (diminishing returns / PvP trinkets)
+define('SPELL_ATTR0_CU_DONT_BREAK_STEALTH',             0x00000040); // Does not break the caster's stealth
+define('SPELL_ATTR0_CU_CAN_CRIT',                       0x00000080); // Can roll a critical strike
+define('SPELL_ATTR0_CU_DIRECT_DAMAGE',                  0x00000100); // Effect deals direct (non-periodic) damage
+define('SPELL_ATTR0_CU_CHARGE',                         0x00000200); // Caster charges to the target before the effect fires
+define('SPELL_ATTR0_CU_PICKPOCKET',                     0x00000400); // Pickpocket-style effect
+define('SPELL_ATTR0_CU_ROLLING_PERIODIC',               0x00000800); // Periodic tick amount is rerolled on refresh instead of snapshotted
+define('SPELL_ATTR0_CU_NEGATIVE_EFF0',                  0x00001000); // Effect slot 1 is treated as harmful
+define('SPELL_ATTR0_CU_NEGATIVE_EFF1',                  0x00002000); // Effect slot 2 is treated as harmful
+define('SPELL_ATTR0_CU_NEGATIVE_EFF2',                  0x00004000); // Effect slot 3 is treated as harmful
+define('SPELL_ATTR0_CU_IGNORE_ARMOR',                   0x00008000); // Damage ignores the target's armor
+define('SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER',       0x00010000); // Target must be facing the caster
+define('SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET',       0x00020000); // Caster must be behind the target
+define('SPELL_ATTR0_CU_ALLOW_INFLIGHT_TARGET',          0x00040000); // May target a unit that is currently in flight/falling
+define('SPELL_ATTR0_CU_NEEDS_AMMO_DATA',                0x00080000); // Requires ranged ammo data to calculate damage
+define('SPELL_ATTR0_CU_BINARY_SPELL',                   0x00100000); // Binary spell - fully hits or fully resists, no partial resist
+define('SPELL_ATTR0_CU_SCHOOLMASK_NORMAL_WITH_MAGIC',   0x00200000); // Physical school is also treated as magic for resistance calculation
+define('SPELL_ATTR0_CU_DEPRECATED_LIQUID_AURA',         0x00400000); // Unused; bit retained so it is never reassigned (DO NOT REUSE)
+define('SPELL_ATTR0_CU_IS_TALENT',                      0x00800000); // Is a talent (reserved for master branch)
+define('SPELL_ATTR0_CU_AURA_CANNOT_BE_SAVED',           0x01000000); // Aura is not saved to the database across logout
+define('SPELL_ATTR0_CU_CAN_TARGET_ANY_PRIVATE_OBJECT',  0x02000000); // May target any private (phased-only-visible) object (reserved for master branch)
 
 // (some) Skill ids
 define('SKILL_FIRST_AID',      129);
@@ -1923,10 +2008,15 @@ define('SKILL_LOCKPICKING',    633);
 define('SKILL_JEWELCRAFTING',  755);
 define('SKILL_RIDING',         762);
 define('SKILL_INSCRIPTION',    773);
+define('SKILL_MOUNTS',         777);
+define('SKILL_COMPANIONS',     778);
 
 define('SKILLS_TRADE_PRIMARY',   [SKILL_BLACKSMITHING, SKILL_LEATHERWORKING, SKILL_ALCHEMY, SKILL_HERBALISM, SKILL_MINING, SKILL_TAILORING, SKILL_ENGINEERING, SKILL_ENCHANTING, SKILL_SKINNING, SKILL_JEWELCRAFTING, SKILL_INSCRIPTION]);
 define('SKILLS_TRADE_SECONDARY', [SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_RIDING]);
 
+// (some) key currencies
+define('CURRENCY_ARENA_POINTS', 103);
+define('CURRENCY_HONOR_POINTS', 104);
 
 // AchievementCriteriaCondition
 define('ACHIEVEMENT_CRITERIA_CONDITION_NO_DEATH',                       1);         // reset progress on death
@@ -2013,7 +2103,7 @@ define('ACHIEVEMENT_CRITERIA_TYPE_USE_GAMEOBJECT',                      68);
 define('ACHIEVEMENT_CRITERIA_TYPE_BE_SPELL_TARGET2',                    69);
 // define('ACHIEVEMENT_CRITERIA_TYPE_SPECIAL_PVP_KILL',                 70);
 define('ACHIEVEMENT_CRITERIA_TYPE_FISH_IN_GAMEOBJECT',                  72);
-define('ACHIEVEMENT_CRITERIA_TYPE_EARNED_PVP_TITLE',                    74);
+define('ACHIEVEMENT_CRITERIA_TYPE_ON_LOGIN',                            74);
 define('ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILLLINE_SPELLS',              75);
 // define('ACHIEVEMENT_CRITERIA_TYPE_WIN_DUEL',                         76);
 // define('ACHIEVEMENT_CRITERIA_TYPE_LOSE_DUEL',                        77);
@@ -2052,6 +2142,34 @@ define('ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILL_LINE',                    112);
 // define('ACHIEVEMENT_CRITERIA_TYPE_ACCEPTED_SUMMONINGS',              114);
 // define('ACHIEVEMENT_CRITERIA_TYPE_DISENCHANT_ROLLS',                 117);
 // define('ACHIEVEMENT_CRITERIA_TYPE_USE_LFD_TO_GROUP_WITH_PLAYERS',    119);
+
+// TrinityCore - Achievement Criteria Data
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_NONE',                 0);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_CREATURE',           1);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_PLAYER_CLASS_RACE',  2);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_PLAYER_LESS_HEALTH', 3);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_PLAYER_DEAD',        4);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_AURA',               5);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_AREA',               6);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_AURA',               7);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_VALUE',                8);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_LEVEL',              9);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_GENDER',             10);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_SCRIPT',               11);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_MAP_DIFFICULTY',       12);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_MAP_PLAYER_COUNT',     13);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_T_TEAM',               14);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_DRUNK',              15);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_HOLIDAY',              16);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_BG_LOSS_TEAM_SCORE',   17);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_INSTANCE_SCRIPT',      18);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_EQUIPED_ITEM',       19);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_MAP_ID',               20);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_PLAYER_CLASS_RACE',  21);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_NTH_BIRTHDAY',         22);
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_KNOWN_TITLE',        23);
+// define('ACHIEVEMENT_CRITERIA_DATA_TYPE_GAME_EVENT',        24);       // not in 3.3.5a
+define('ACHIEVEMENT_CRITERIA_DATA_TYPE_S_ITEM_QUALITY',       25);
 
 // TrinityCore - Account Security
 define('SEC_PLAYER',        0);

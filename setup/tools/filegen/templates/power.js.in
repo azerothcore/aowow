@@ -90,7 +90,7 @@ if (typeof $WowheadPower == "undefined") {
             },
             SCALES = {
                 3: { url: "?data=item-scaling" },
-                6: { url: "?data=item-scaling" }
+                6: { url: "?data=spell-scaling" }
             },
             LOCALES = {
                 0: "enus",
@@ -447,8 +447,7 @@ if (typeof $WowheadPower == "undefined") {
         }
 
         function onMouseOver(e) {
-            e = $WH.$E(e);
-            var t = e._target;
+            var t = e.target;
             var i = 0;
             while (t != null && i < 5 && scanElement(t, e) == -2323) {
                 t = t.parentNode;
@@ -457,7 +456,6 @@ if (typeof $WowheadPower == "undefined") {
         }
 
         function onMouseMove(e) {
-            e = $WH.$E(e);
             updateCursorPos(e);
             $WH.Tooltip.move(cursorX, cursorY, 0, 0, CURSOR_HSPACE, CURSOR_VSPACE);
         }
@@ -642,6 +640,49 @@ if (typeof $WowheadPower == "undefined") {
                         html = html.replace(new RegExp("<!--cr" + parseInt(currentParams.cri[i]) + ":[^<]+", "g"), '<span class="q2">$&</span>')
                     }
                 }
+            }
+
+            if (!isRemote && window.g_user && g_user.characters)
+            {
+                var completion = '';
+                let completionData = g_user.completion.hasOwnProperty(currentType) ? g_user.completion[currentType] : false;
+
+                let entity = {};
+                if (currentType == TYPE_QUEST && $WH.isset('g_quests'))
+                    entity = g_quests[currentId] || {};
+                if (currentType == TYPE_ACHIEVEMENT && $WH.isset('g_achievements'))
+                    entity = g_achievements[currentId] || {};
+                if (currentType == TYPE_ITEM && $WH.isset('g_items'))
+                    entity = g_items[currentId] || {};
+                if (currentType == TYPE_SPELL && $WH.isset('g_spells'))
+                    entity = g_spells[currentId] || {};
+
+                if ((!LOOKUPS[currentType][0] || LOOKUPS[currentType][0][currentId].status[currentLocale] !== STATUS_OK) ||
+                    (currentType === TYPE_QUEST && (entity.daily || entity.weekly)) ||
+                    (currentType === TYPE_ACHIEVEMENT && entity.type))
+                    completionData = false;
+
+                let CompetionWithoutCatg = !(completionData && currentType in g_completion_categories && $WH.in_array(g_completion_categories[currentType], entity.completion_category) === -1);
+
+                if (completionData)
+                {
+                    for (var i in g_user.characters)
+                    {
+                        var profile = g_user.characters[i];
+                        if (!(profile.id in completionData))
+                            continue;
+
+                        let isComplete = $WH.in_array(completionData[profile.id], currentId) !== - 1;
+                        if (!isComplete && !CompetionWithoutCatg)
+                            continue;
+
+                        completion += '<br><span class="progress-icon ' + (isComplete ? 'progress-8' : 'progress-0') + '"></span> ';
+                        completion += profile.name + ' - ' + profile.realmname + ' ' + profile.region.toUpperCase();
+                    }
+                }
+
+                if (completion !== '')
+                    html += '<br><span class="q">' + LANG.completion + ':</span>' + completion;
             }
 
             if (currentParams.map && map && map.getMap) {

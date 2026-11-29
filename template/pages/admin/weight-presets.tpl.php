@@ -1,4 +1,10 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <script type="text/javascript">
         var SummaryAdmin = {
@@ -164,10 +170,6 @@
                 $WH.ae(d, $WH.ct(String.fromCharCode(160, 160)));
                 $WH.ae(d, this.createControl(LANG.firemove, '', '', this.deleteWeight.bind(this, c)));
 
-                if (e) {
-                    $WH.sp($WH.$E(e));
-                }
-
                 return c;
             },
 
@@ -214,10 +216,6 @@
                 var a = $WH.ge('su_addweight');
                 if (c.childNodes.length < 15) {
                     a.style.display = '';
-                }
-
-                if (e) {
-                    $WH.sp($WH.$E(e));
                 }
             },
 
@@ -550,30 +548,18 @@ $this->brick('announcement');
 
 $this->brick('pageTemplate');
 ?>
+
             <div class="text">
-                <h1><?=$this->name;?></h1>
+                <h1><?=$this->h1;?></h1>
 
 <?php
-    $this->brick('article');
+    $this->brick('markup', ['markup' => $this->article]);
 
-    if (isset($this->extraText)):
+    $this->brick('markup', ['markup' => $this->extraText]);
+
+    echo $this->extraHTML ?? '';
 ?>
-                <div id="text-generic" class="left"></div>
-                <script type="text/javascript">//<![CDATA[
-                    Markup.printHtml("<?=Util::jsEscape($this->extraText);?>", "text-generic", {
-                        allow: Markup.CLASS_ADMIN,
-                        dbpage: true
-                    });
-                //]]></script>
 
-                <div class="pad2"></div>
-<?php
-    endif;
-
-    if (isset($this->extraHTML)):
-        echo $this->extraHTML;
-    endif;
-?>
                 <h2>Edit<span id="wt-name"></span><span id="status-ic" style="float:right;"></span></h2>
                 <div class="wt-edit">
                     <div style="display:inline-block; vertical-align:top;"><div class="pad2" style="color: white; font-size: 15px; font-weight: bold;">Icon</div><input type="text" id="wt-icon" size="30" /></div>

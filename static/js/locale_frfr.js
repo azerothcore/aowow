@@ -13,7 +13,7 @@ var l_reputation_names = [
     "Haut-fait de bronze",
     "Haut-fait d'argent",
     "Haut-fait d'or",
-    'Test 1',
+    "Vidéo suggérée",                                       // aowow - originally: Test 1
     'Test 2',
     "Guide approuvé",
     "Avertissement d'un modérateur",
@@ -317,17 +317,22 @@ var mn_npcs = [
     [12,"Familier pacifique"],
     [13,"Nuage de gaz"]
 ];
+
 var mn_objects = [
-    [9,"Livres"],
-    [3,"Conteneurs"],
-    [-5,"Coffres"],
-    [25,"Bancs de poissons"],
-    [-3,"Herbes"],
-    [-4,"Filons de minerai"],
-    [-2,"Quête"],
-    [-6,"Outils"],
-    [6,"Pièges"]
+    [25, "Bancs de poissons"],
+    [19, "Boîtes aux lettres"],
+    [-5, "Coffres"],
+    [ 3, "Conteneurs"],
+    [-4, "Filons de minerai"],
+    [-3, "Herbes"],
+    [ 9, "Livres"],
+    [-9, "Objets interactifs"],
+    [-6, "Outils"],
+    [ 6, "Pièges"],
+    [-2, "Quêtes"],
+    [15, "Transports"]
 ];
+
 var mn_quests = [
     [,"Continents"],
     [0, "Royaumes de l'est", , [
@@ -957,7 +962,17 @@ var mn_database = [
 var mn_guides = [
     [1, "Classes", '?guides=1'],
     [6, "Economie et Argent", '?guides=6'],
-    [3, "Évènements mondiaux", '?guides=3'],
+    [3, "Évènements mondiaux", '?guides=3', [
+        ["lunar-festival","Fête lunaire","?guide=lunar-festival"],
+        ["love-is-in-the-air","De l'amour dans l'air","?guide=love-is-in-the-air"],
+        ["noblegarden","Jardin des nobles","?guide=noblegarden"],
+        ["childrens-week","Semaine des enfants","?guide=childrens-week"],
+        ["midsummer-fire-festival","Fête du Feu du solstice d'été","?guide=midsummer-fire-festival"],
+        ["brewfest","Voile d'hiver","?guide=brewfest"],
+        ["hallows-end","Sanssaint","?guide=hallows-end"],
+        ["pilgrims-bounty","Bienfaits du pèlerin","?guide=pilgrims-bounty"],
+        ["winter-veil","Voile d'hiver","?guide=winter-veil"]
+    ]],
     [7, "Hauts faits", '?guides=7'],
     [4, "Nouveaux Joueurs & Montée en niveau", '?guides=4'],
     [2, "Métiers", '?guides=2'],
@@ -995,26 +1010,28 @@ var mn_tools = [
         [4,"Page au hasard","?random"]
     ]]
 ];
+
 var mn_reputation = [
-    [0, "Montrer tous les privilèges", "?privileges"],
-    [, "Privilèges"],
-    [1, "Poster des commentaires", "?privilege=1"],
-    // [2, "Poster des liens externes", "?privilege=2"],
-    // [4, "Pas de CAPTCHA", "?privilege=4"],
-    [5, "Les votes des commentaires ont plus de valeur", "?privilege=5"],
-    [9, "Plus de votes par jour", "?privilege=9"],
+    [0,  "Montrer tous les privilèges",                      "?privileges"  ],
+    [,   "Privilèges"                                                       ],
+    [1,  "Poster des commentaires",                          "?privilege=1" ],
+    [2,  "Poster des liens externes",                        "?privilege=2" ],
+ // [4,  "Pas de CAPTCHA",                                   "?privilege=4" ],
+    [5,  "Les votes des commentaires ont plus de valeur",    "?privilege=5" ],
+    [9,  "Plus de votes par jour",                           "?privilege=9" ],
     [10, "Emettre des votes positifs pour les commentaires", "?privilege=10"],
-    [11, "Donner des votes négatifs aux commentaires", "?privilege=11"],
-    [12, "Envoyer des réponses aux commentaires", "?privilege=12"],
-    // [13, "Bordure : Bonne", "?privilege=13"],
-    // [14, "Bordure : Rare", "?privilege=14"],
-    // [15, "Bordure : Épique", "?privilege=15"],
-    // [16, "Bordure : Légendaire", "?privilege=16"],
-    [17, "AoWoW Premium", "?privilege=17"]
+    [11, "Donner des votes négatifs aux commentaires",       "?privilege=11"],
+    [12, "Envoyer des réponses aux commentaires",            "?privilege=12"],
+    [13, "Bordure : Bonne",                                  "?privilege=13"],
+    [14, "Bordure : Rare",                                   "?privilege=14"],
+    [15, "Bordure : Épique",                                 "?privilege=15"],
+    [16, "Bordure : Légendaire",                             "?privilege=16"],
+    [17, "AoWoW Premium",                                    "?privilege=17"]
 ];
+
 var mn_community = [
     [3,"Discord","https://discord.com/invite/gkt4y2x",null,{tinyIcon: g_staticUrl + "/images/icons/discord.png"}],
-    // [7,"Blog","http://worldpress.com",null,{tinyIcon: g_staticUrl + "/images/icons/blog.png"}],
+    // [7,"Blog","http://wordpress.com",null,{tinyIcon: g_staticUrl + "/images/icons/blog.png"}],
     // [4,"Canal IRC","http://webchat.quakenet.org/",null,{tinyIcon: g_staticUrl + "/images/icons/irc.png"}],
     [,"Communauté"],
     [10, "Réputation du site", "?reputation", mn_reputation],
@@ -1281,7 +1298,8 @@ var g_item_subclasses = {
            8: 'Formule d\'enchantement',
            9: 'Livre de pêche',
           10: 'Dessin de joaillerie',
-          11: 'Technique de calligraphie'
+          11: 'Technique de calligraphie',
+          12: 'Guides de Minage'
     },
     11: {
            2: 'Carquois',
@@ -1451,12 +1469,15 @@ var g_object_types = {
        9: 'Livre',
        3: 'Conteneur',
        6: 'Piège',
-    "-5": 'Coffre',
+      15: 'Transport',
+      19: 'Boîte aux lettres',
       25: 'Banc de poissons',
-    "-3": 'Herbe',
-    "-4": 'Filon de minerai',
-    "-2": 'Quête',
-    "-6": 'Outil'
+    '-2': 'Quête',
+    '-3': 'Herbe',
+    '-4': 'Filon de minerai',
+    '-5': 'Coffre',
+    '-6': 'Outil',
+    '-9': 'Interactif'
 };
 
 var g_reputation_standings = {
@@ -1528,6 +1549,7 @@ var g_quest_sorts = {
      "-374": 'Jardin des nobles',
      "-375": 'Bienfaits du pèlerin',
      "-376": 'De l\'amour dans l\'air',
+          0: 'Non classés',
           1: 'Dun Morogh',
           3: 'Terres ingrates',
           4: 'Terres foudroyées',
@@ -1953,7 +1975,8 @@ var g_skill_categories = {
        8: 'Armures utilisables',
        9: 'Compétences secondaires',
       10: 'Langues',
-      11: 'Métiers'
+      11: 'Métiers',
+      12: 'Non affiché'
 };
 
 var g_zones = {
@@ -2173,6 +2196,8 @@ var g_faction_categories = {
      169: 'Cartel Gentepression',
     1118: 'Classique',
     1052: 'Expédition de la Horde',
+     948: 'Faction de test 2',
+     949: 'Faction de test 1',
      891: 'Forces de l\'Alliance',
      892: 'Forces de la Horde',
       67: 'Horde',
@@ -2438,6 +2463,14 @@ var g_quest_states = {
     6: 'been rewarded',
 };
 
+var g_group_status = {
+    0: 'solo',
+    1: 'in a party',
+    2: 'in a non-raid party',
+    3: 'in a raid group',
+    4: 'solo or in a non-raid party'
+};
+
 var g_condition_sources = {
      0: [['player', null],       ''],
      1: [['player', null],       'If the conditions are met, [item=$2] can be dropped by [npc=$1].'],
@@ -2517,7 +2550,9 @@ var g_conditions = {
     47: 'The Player has$N: not; $2 [quest=$1]',
     48: 'The Player has$N: not; collected $3 towards objective #$2 of [quest=$1]',
     49: 'The current map difficulty is #$1',
-    50: 'The Player $C$1$Ncan:can\'t; be:is$N: not;; a Gamemaster'
+    50: 'The Player $C$1$Ncan:can\'t; be:is$N: not;; a Gamemaster',
+    58: 'The StringID of this entity is$N: not; $4',
+    60: 'The Player is$N: not; $1'
 };
 
 /* end aowow custom */
@@ -2549,7 +2584,7 @@ var LANG = {
     date_simple: "$1-$2-$3",
     unknowndate_stc: "Date inconnue",
     date_months: ["janvier", "février", "mars", "Avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
-    date_days:   ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
+    date_days:   ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
 
     amount:                 "Montant",
     abilities:              "Techniques",
@@ -2603,6 +2638,7 @@ var LANG = {
     lastbluepost:           "Dernier sujet de Blizzard",
     level:                  "Niveau",
     location:               "Lieu",
+    logOutEverywhere:       "Se déconnecter de tous les appareils",
     losses:                 "Pertes",
     members:                "Membres",
     model:                  "Modèle",
@@ -2962,6 +2998,7 @@ var LANG = {
     message_invalidname:          "Le nom de l'image est invalide. Doit être alphanumérique, 20 caractères maximum et doit commencer par une lettre.",
     message_newemaildifferent:    "Votre nouvelle adresse courriel doit être différente de l'ancienne.",
     message_newpassdifferent:     "Votre nouveau mot de passe doit être différent de l'ancien.",
+    message_newnamedifferent:     "Votre nouveau nom d'utilisateur doit être différent de l'ancien.",
     message_noscreenshot:         "Veuillez sélectionner la capture d'écran à envoyer.",
     message_novideo:              "Veuillez entrer des informations valide pour le vidéo.",
     message_nothingtoviewin3d:    "Aucun objets qui ont été sélectionnés ne peuvent être vus en 3D.",
@@ -3092,6 +3129,8 @@ var LANG = {
     tooltip_trainingpoints:            "Points d'entraînement",
     tooltip_uprate:                    "Intéressant/drôle",
     tooltip_zonelink:                  "Cliquer sur ce lien vous amènera<br />à la page de la zone correspondante.",
+
+    tooltip_immune:                    "Immunisé",          // aowow - custom
 
     reputationhistory: "Historique de réputation",
     reputationaction:  "Action de réputation",
@@ -3241,7 +3280,6 @@ var LANG = {
     deletereplyconfirmation_tip: "Êtes-vous sûr(e) de vous vouloir effacer définitivement cette réponse ?",
     upvote_tip:                  "Ce commentaire est utile (cliquez à nouveau pour annuler)",
     upvoted_tip:                 "Vous avez émis un vote positif pour ce commentaire ; cliquez à nouveau pour annuler",
-    downvote_tip:                "Ce commentaire n'est pas utile (cliquez à nouveau pour annuler)",
     downvote_tip:                "Ce commentaire n'est pas utile (cliquez à nouveau pour annuler)",
     commentdeleted_tip:          "Ce commentaire a été effacé ; il n'est plus visible que par vous et par les modérateurs.",
     addreply:                    "Ajouter une réponse",
@@ -3432,30 +3470,30 @@ var LANG = {
     removefromfavorites: "Retirer des favoris",
 
     types: {
-          1: ["PNJ",               "PNJ" ,              "PNJs",                "PNJs"],
-          2: ["Entité",            "entité",            "Entités",             "entités"],
-          3: ["Objet",              "objet",            "Objets",              "objets"],
-          4: ["Ensemble d'objets", "ensemble d'objets", "Ensembles d'objets",  "ensembles d'objets"],
-          5: ["Quête",             "quête",             "Quêtes",              "quêtes"],
-          6: ["Sort",              "sort",              "Sorts",               "sorts"],
-          7: ["Zone",              "zone",              "Zones",               "zones"],
-          8: ["Faction",           "faction",           "Factions",            "factions"],
-          9: ["Familier",          "familier",          "Familiers",           "familiers"],
-         10: ["Haut fait",         "haut fait",         "Hauts faits",         "hauts faits"],
-         11: ["Titre",             "titre",             "Titres",              "titres"],
-         12: ["Événement mondial", "évènement mondial", "Évènements mondiaux", "évènements mondiaux"],
-         13: ["Classe",            "classe",            "Classes",             "classes"],
-         14: ["Race",              "race",              "Races",               "races"],
-         15: ["Compétence",        "compétence",        "Compétences",         "compétences"],
-         16: ["Statistique",       "statistique",       "Statistiques",        "statistiques"],
-         17: ["Monnaies",          "monnaie",           "Monnaies",            "monnaies"],
-         19: ["Son",               "Son",               "Sons",                "Sons"],
-         29: ["Icône",             "icône",             "Icônes",              "icônes"],
-        300: ["Guide",             "guide",             "Guides",              "guides"],
-        501: ["Emote",             "emote",             "Emotes",              "emotes"],
-        502: ["Enchantement",      "enchantement",      "Enchantements",       "enchantements"],
-        503: ["Areatrigger",       "areatrigger",       "Areatriggers",        "areatriggers"],
-        504: ["Mail",              "mail",              "Mails",               "mails"]
+          1: ["PNJ",                  "PNJ" ,                 "PNJs",                  "PNJs"],
+          2: ["Entité",               "entité",               "Entités",               "entités"],
+          3: ["Objet",                "objet",                "Objets",                "objets"],
+          4: ["Ensemble d'objets",    "ensemble d'objets",    "Ensembles d'objets",    "ensembles d'objets"],
+          5: ["Quête",                "quête",                "Quêtes",                "quêtes"],
+          6: ["Sort",                 "sort",                 "Sorts",                 "sorts"],
+          7: ["Zone",                 "zone",                 "Zones",                 "zones"],
+          8: ["Faction",              "faction",              "Factions",              "factions"],
+          9: ["Familier de chasseur", "familier de chasseur", "Familiers de chasseur", "familiers de chasseur"],
+         10: ["Haut fait",            "haut fait",            "Hauts faits",           "hauts faits"],
+         11: ["Titre",                "titre",                "Titres",                "titres"],
+         12: ["Événement mondial",    "évènement mondial",    "Évènements mondiaux",   "évènements mondiaux"],
+         13: ["Classe",               "classe",               "Classes",               "classes"],
+         14: ["Race",                 "race",                 "Races",                 "races"],
+         15: ["Compétence",           "compétence",           "Compétences",           "compétences"],
+         16: ["Statistique",          "statistique",          "Statistiques",          "statistiques"],
+         17: ["Monnaies",             "monnaie",              "Monnaies",              "monnaies"],
+         19: ["Son",                  "Son",                  "Sons",                  "Sons"],
+         29: ["Icône",                "icône",                "Icônes",                "icônes"],
+        300: ["Guide",                "guide",                "Guides",                "guides"],
+        501: ["Emote",                "emote",                "Emotes",                "emotes"],
+        502: ["Enchantement",         "enchantement",         "Enchantements",         "enchantements"],
+        503: ["Areatrigger",          "areatrigger",          "Areatriggers",          "areatriggers"],
+        504: ["Mail",                 "mail",                 "Mails",                 "mails"]
     },
 
     timeunitssg: ["année", "mois", "semaine", "jour", "heure", "minute", "seconde"],
@@ -3609,59 +3647,73 @@ var LANG = {
         num:            [   [1, ">"],                               [2, ">="],                              [3, "="],                               [4, "<="],                              [5, "<"],                              [6, "!="]],
         side:           [   [1, "Oui"],                             [2, "Alliance"],                        [3, "Horde"],                           [4, "Les deux"],                        [5, "Non"]                                      ],
         faction:        [
-                            [1015, "Aile-du-Néant"],                [469, "Alliance"],                      [529, "Aube d'argent"],                 [1037, "Avant-garde de l'Alliance"],    [21, "Baie-du-Butin"],
-                            [946, "Bastion de l'Honneur"],          [470, "Cabestan"],                      [169, "Cartel Gentepression"],          [92, "Centaures (Gelkis)"],             [93, "Centaures (Magram)"],
-                            [609, "Cercle cénarien"],               [1098, "Chevaliers de la Lame d'ébène"],[729, "Clan Loup-de-givre"],            [59, "Confrérie du thorium"],           [69, "Darnassus"],
-                            [54, "Exilés de Gnomeregan"],           [930, "Exodar"],                        [942, "Expédition cénarienne"],         [1050, "Expédition de la Bravoure"],    [1052, "Expédition de la Horde"],
-                            [909, "Foire de Sombrelune"],           [47, "Forgefer"],                       [68, "Fossoyeuse"],                     [369, "Gadgetzan"],                     [1031, "Garde-ciel sha'tari"],
-                            [730, "Garde Foudrepique"],             [989, "Gardiens du Temps"],             [67, "Horde"],                          [72, "Hurlevent"],                      [1090, "Kirin Tor"],
-                            [978, "Kurenaï"],                       [1091, "L'Accord du Repos du ver"],     [932, "L'Aldor"],                       [967, "L'Œil pourpre"],                 [990, "La Balance des sables"],
-                            [1106, "La Croisade d'argent"],         [509, "La Ligue d'Arathor"],            [1067, "La Main de la vengeance"],      [87, "La Voile sanglante"],             [1094, "Le Concordat argenté"],
-                            [933, "Le Consortium"],                 [934, "Les Clairvoyants"],              [1119, "Les Fils de Hodir"],            [1126, "Les Givre-nés"],                [576, "Les Grumegueules"],
-                            [749, "Les Hydraxiens"],                [1073, "Les Kalu'aks"],                 [1105, "Les Oracles"],                  [81, "Les Pitons du Tonnerre"],         [510, "Les Profanateurs"],
-                            [1124, "Les Saccage-soleil"],           [935, "Les Sha'tar"],                   [1064, "Les Taunkas"],                  [1156, "Le Verdict des cendres"],       [1012, "Ligemort cendrelangue"],
-                            [1068, "Ligue des explorateurs"],       [577, "Long-guet"],                     [911, "Lune-d'argent"],                 [941, "Mag'har"],                       [1085, "Offensive chanteguerre"],
-                            [1038, "Ogri'la"],                      [1077, "Opération Soleil brisé"],       [76, "Orgrimmar"],                      [910, "Progéniture de Nozdormu"],       [349, "Ravenholdt"],
-                            [890, "Sentinelles d'Aile-argent"],     [809, "Shen'dralar"],                   [970, "Sporeggar"],                     [70, "Syndicat"],                       [947, "Thrallmar"],
-                            [922, "Tranquillien"],                  [1104, "Tribu Frénécœur"],              [270, "Tribu Zandalar"],                [530, "Trolls Sombrelance"],            [1011, "Ville basse"],
-                            [889, "Voltigeurs Chanteguerre"],       [589, "Éleveurs de sabres-d'hiver"]
+                            [null, "Classique"],
+                            [ 469, "Alliance"],                     [ 529, "Aube d'argent"],                [  21, "Baie-du-Butin"],                [ 470, "Cabestan"],                     [ 169, "Cartel Gentepression"],
+                            [  92, "Centaures (Gelkis)"],           [  93, "Centaures (Magram)"],           [ 609, "Cercle cénarien"],              [ 729, "Clan Loup-de-givre"],           [  59, "Confrérie du thorium"],
+                            [  69, "Darnassus"],                    [  54, "Exilés de Gnomeregan"],         [ 930, "Exodar"],                       [ 909, "Foire de Sombrelune"],          [  47, "Forgefer"],
+                            [  68, "Fossoyeuse"],                   [ 369, "Gadgetzan"],                    [ 730, "Garde Foudrepique"],            [  67, "Horde"],                        [  72, "Hurlevent"],
+                            [ 509, "La Ligue d'Arathor"],           [  87, "La Voile sanglante"],           [ 576, "Les Grumegueules"],             [ 749, "Les Hydraxiens"],               [  81, "Les Pitons du Tonnerre"],
+                            [ 510, "Les Profanateurs"],             [ 577, "Long-guet"],                    [ 911, "Lune-d'argent"],                [  76, "Orgrimmar"],                    [ 910, "Progéniture de Nozdormu"],
+                            [ 349, "Ravenholdt"],                   [ 890, "Sentinelles d'Aile-argent"],    [ 809, "Shen'dralar"],                  [ 922, "Tranquillien"],                 [ 270, "Tribu Zandalar"],
+                            [ 530, "Trolls Sombrelance"],           [ 889, "Voltigeurs Chanteguerre"],
+                            [null, "Burning Crusade"],
+                            [1015, "Aile-du-Néant"],                [ 946, "Bastion de l'Honneur"],         [ 942, "Expédition cénarienne"],        [1031, "Garde-ciel sha'tari"],          [ 989, "Gardiens du Temps"],
+                            [ 978, "Kurenaï"],                      [ 932, "L'Aldor"],                      [ 967, "L'Œil pourpre"],                [ 990, "La Balance des sables"],        [ 933, "Le Consortium"],
+                            [ 934, "Les Clairvoyants"],             [ 935, "Les Sha'tar"],                  [1012, "Ligemort cendrelangue"],        [ 941, "Mag'har"],                      [1038, "Ogri'la"],
+                            [1077, "Opération Soleil brisé"],       [ 970, "Sporeggar"],                    [ 947, "Thrallmar"],                    [1011, "Ville basse"],
+                            [null, "Wrath of the Lich King"],
+                            [1037, "Avant-garde de l'Alliance"],    [1098, "Chevaliers de la Lame d'ébène"],[1050, "Expédition de la Bravoure"],    [1052, "Expédition de la Horde"],       [1090, "Kirin Tor"],
+                            [1091, "L'Accord du Repos du ver"],     [1106, "La Croisade d'argent"],         [1067, "La Main de la vengeance"],      [1094, "Le Concordat argenté"],         [1156, "Le Verdict des cendres"],
+                            [1119, "Les Fils de Hodir"],            [1126, "Les Givre-nés"],                [1073, "Les Kalu'aks"],                 [1105, "Les Oracles"],                  [1124, "Les Saccage-soleil"],
+                            [1064, "Les Taunkas"],                  [1068, "Ligue des explorateurs"],       [1085, "Offensive chanteguerre"],       [1104, "Tribu Frénécœur"],
+                            [null, "Divers"],
+                            [ 589, "Éleveurs de sabres-d'hiver"],   [  70, "Syndicat"]
                         ],
         zone:           [
-                            [4742, "Accostage de Hrothgar"],        [4494, "Ahn'kahet : l'Ancien royaume"], [3428, "Ahn'Qiraj"],                    [4378, "Arène de Dalaran"],             [3698, "Arène de Nagrand"],
-                            [3702, "Arène des Tranchantes"],        [4277, "Azjol-Nérub"],                  [16, "Azshara"],                        [3358, "Bassin d'Arathi"],              [3711, "Bassin de Sholazar"],
-                            [618, "Berceau-de-l'Hiver"],            [10, "Bois de la Pénombre"],            [3430, "Bois des Chants éternels"],     [4603, "Caveau d'Archavon"],            [3607, "Caverne du sanctuaire du Serpent"],
-                            [718, "Cavernes des lamentations"],     [3775, "Cercle de sang"],               [1196, "Cime d'Utgarde"],               [4812, "Citadelle de la Couronne de glace"],
-                            [85, "Clairières de Tirisfal"],         [267, "Contreforts de Hautebrande"],    [2367, "Contreforts de Hautebrande d'antan"],                                   [490, "Cratère d'Un'Goro"],
-                            [3790, "Cryptes Auchenaï"],             [2717, "Cœur du Magma"],                [4395, "Dalaran"],                      [1657, "Darnassus"],                    [209, "Donjon d'Ombrecroc"],
-                            [206, "Donjon d'Utgarde"],              [4196, "Donjon de Drak'Tharon"],        [3845, "Donjon de la Tempête"],         [1, "Dun Morogh"],                      [14, "Durotar"],
-                            [41, "Défilé de Deuillevent"],          [405, "Désolace"],                      [65, "Désolation des dragons"],         [495, "Fjord Hurlant"],                 [1537, "Forgefer"],
-                            [12, "Forêt d'Elwynn"],                 [130, "Forêt des Pins argentés"],       [3519, "Forêt de Terokkar"],            [2817, "Forêt du Chant de cristal"],    [4813, "Fosse de Saron"],
-                            [1497, "Fossoyeuse"],                   [4024, "Frimarra"],                     [357, "Féralas"],                       [361, "Gangrebois"],                    [721, "Gnomeregan"],
-                            [51, "Gorge des Vents brûlants"],       [2437, "Gouffre de Ragefeu"],           [3277, "Goulet des Chanteguerres"],     [1941, "Grottes du temps"],             [393, "Grève des Sombrelances"],
-                            [4416, "Gundrak"],                      [2557, "Hache-tripes"],                 [2918, "Hall des Champions"],           [2917, "Hall des Légendes"],            [45, "Hautes-terres d'Arathi"],
-                            [1519, "Hurlevent"],                    [3524, "Île de Brume-azur"],            [3525, "Île de Brume-sang"],            [4080, "Île de Quel'Danas"],            [4710, "Île des Conquérants"],
-                            [4197, "Joug-d'hiver"],                 [3457, "Karazhan"],                     [491, "Kraal de Tranchebauge"],         [3848, "L'Arcatraz"],                   [4406, "L'Arène des valeureux"],
-                            [3638, "L'arène des épreuves"],         [3557, "L'Exodar"],                     [4228, "L'Oculus"],                     [4100, "L'Épuration de Stratholme"],    [4723, "L'épreuve du champion"],
-                            [4722, "L'épreuve du croisé"],          [4500, "L'Œil de l'éternité"],          [3820, "L'Œil du cyclone"],             [3716, "La Basse-tourbière"],           [3847, "La Botanica"],
-                            [3789, "Labyrinthe des ombres"],        [210, "La Couronne de glace"],          [4809, "La Forge des âmes"],            [3713, "La Fournaise du sang"],         [457, "La Mer voilée"],
-                            [717, "La Prison"],                     [3715, "Le Caveau de la vapeur"],       [4415, "Le fort Pourpre"],              [3849, "Le Méchanar"],                  [4265, "Le Nexus"],
-                            [2366, "Le Noir Marécage"],             [3836, "Le repaire de Magtheridon"],    [4493, "Le sanctum Obsidien"],          [44, "Les Carmines"],                   [3717, "Les enclos aux esclaves"],
-                            [394, "Les Grisonnes"],                 [47, "Les Hinterlands"],                [1581, "Les Mortemines"],               [11, "Les Paluns"],                     [67, "Les pics Foudroyés"],
-                            [1638, "Les Pitons du Tonnerre"],       [3714, "Les Salles brisées"],           [4272, "Les salles de Foudre"],         [4264, "Les salles de Pierre"],         [3791, "Les salles des Sethekk"],
-                            [406, "Les Serres-Rocheuses"],          [17, "Les Tarides"],                    [3433, "Les Terres fantômes"],          [3522, "Les Tranchantes"],              [1477, "Le temple d'Atal'Hakkar"],
-                            [3840, "Le Temple noir"],               [38, "Loch Modan"],                     [3487, "Lune-d'argent"],                [4298, "L'enclave Écarlate"],           [139, "Maleterres de l'est"],
-                            [28, "Maleterres de l'ouest"],          [8, "Marais des Chagrins"],             [2100, "Maraudon"],                     [40, "Marche de l'Ouest"],              [15, "Marécage d'Âprefange"],
-                            [3521, "Marécage de Zangar"],           [400, "Mille pointes"],                 [796, "Monastère écarlate"],            [36, "Montagnes d'Alterac"],            [25, "Mont Rochenoire"],
-                            [215, "Mulgore"],                       [3518, "Nagrand"],                      [3456, "Naxxramas"],                    [1637, "Orgrimmar"],                    [331, "Orneval"],
-                            [1583, "Pic Rochenoire"],               [4075, "Plateau du Puits de soleil"],   [719, "Profondeurs de Brassenoire"],    [1584, "Profondeurs de Rochenoire"],    [3483, "Péninsule des Flammes infernales"],
-                            [3523, "Raz-de-Néant"],                 [493, "Reflet-de-Lune"],                [3562, "Remparts des Flammes infernales"],[2159, "Repaire d'Onyxia"],           [3923, "Repaire de Gruul"],
-                            [2677, "Repaire de l'Aile noire"],      [1216, "Repaire des Grumegueules"],     [4384, "Rivage des Anciens"],           [3429, "Ruines d'Ahn'Qiraj"],           [3968, "Ruines de Lordaeron"],
-                            [3905, "Réservoir de Glissecroc"],      [4820, "Salles des Reflets"],           [2057, "Scholomance"],                  [3703, "Shattrath"],                    [1377, "Silithus"],
-                            [3679, "Skettis"],                      [148, "Sombrivage"],                    [3606, "Sommet d'Hyjal"],               [722, "Souilles de Tranchebauge"],      [46, "Steppes ardentes"],
-                            [2017, "Stratholme"],                   [440, "Tanaris"],                       [141, "Teldrassil"],                    [3959, "Temple noir"],                  [4131, "Terrasse des Magistères"],
-                            [4, "Terres foudroyées"],               [3, "Terres ingrates"],                 [3792, "Tombes-mana"],                  [3537, "Toundra Boréenne"],             [2257, "Tram des profondeurs"],
-                            [1337, "Uldaman"],                      [4273, "Ulduar"],                       [2597, "Vallée d'Alterac"],             [3520, "Vallée d'Ombrelune"],           [33, "Vallée de Strangleronce"],
-                            [3805, "Zul'Aman"],                     [66, "Zul'Drak"],                       [1176, "Zul'Farrak"],                   [1977, "Zul'Gurub"]
+                            [null, "Royaumes de l'est"],
+                            [  10, "Bois de la Pénombre"],          [3430, "Bois des Chants éternels"],     [  85, "Clairières de Tirisfal"],       [ 267, "Contreforts de Hautebrande"],   [  41, "Défilé de Deuillevent"],
+                            [   1, "Dun Morogh"],                   [  12, "Forêt d'Elwynn"],               [ 130, "Forêt des Pins argentés"],      [1537, "Forgefer"],                     [1497, "Fossoyeuse"],
+                            [  51, "Gorge des Vents brûlants"],     [  45, "Hautes-terres d'Arathi"],       [1519, "Hurlevent"],                    [4080, "Île de Quel'Danas"],            [  44, "Les Carmines"],
+                            [  47, "Les Hinterlands"],              [  11, "Les Paluns"],                   [3433, "Les Terres fantômes"],          [  38, "Loch Modan"],                   [3487, "Lune-d'argent"],
+                            [4298, "Maleterres : l'enclave Écarlate"],[ 139, "Maleterres de l'est"],        [  28, "Maleterres de l'ouest"],        [   8, "Marais des Chagrins"],          [  40, "Marche de l'Ouest"],
+                            [  36, "Montagnes d'Alterac"],          [  46, "Steppes ardentes"],             [   4, "Terres foudroyées"],            [   3, "Terres ingrates"],              [2257, "Tram des profondeurs"],
+                            [  33, "Vallée de Strangleronce"],
+                            [null, "Kalimdor"],
+                            [  16, "Azshara"],                      [ 618, "Berceau-de-l'Hiver"],           [ 490, "Cratère d'Un'Goro"],            [1657, "Darnassus"],                    [ 405, "Désolace"],
+                            [  14, "Durotar"],                      [ 357, "Féralas"],                      [ 361, "Gangrebois"],                   [3524, "Île de Brume-azur"],            [3525, "Île de Brume-sang"],
+                            [3557, "L'Exodar"],                     [1638, "Les Pitons du Tonnerre"],       [ 406, "Les Serres-Rocheuses"],         [  17, "Les Tarides"],                  [  15, "Marécage d'Âprefange"],
+                            [ 400, "Mille pointes"],                [ 215, "Mulgore"],                      [1637, "Orgrimmar"],                    [ 331, "Orneval"],                      [ 493, "Reflet-de-Lune"],
+                            [1377, "Silithus"],                     [ 148, "Sombrivage"],                   [ 440, "Tanaris"],                      [ 141, "Teldrassil"],
+                            [null, "Outreterre"],
+                            [3519, "Forêt de Terokkar"],            [3522, "Les Tranchantes"],              [3521, "Marécage de Zangar"],           [3518, "Nagrand"],                      [3483, "Péninsule des Flammes infernales"],
+                            [3523, "Raz-de-Néant"],                 [3703, "Shattrath"],                    [3520, "Vallée d'Ombrelune"],
+                            [null, "Norfendre"],
+                            [4742, "Accostage de Hrothgar"],        [3711, "Bassin de Sholazar"],           [4395, "Dalaran"],                      [  65, "Désolation des dragons"],       [ 495, "Fjord Hurlant"],
+                            [2817, "Forêt du Chant de cristal"],    [4197, "Joug-d'hiver"],                 [ 210, "La Couronne de glace"],         [ 394, "Les Grisonnes"],                [  67, "Les pics Foudroyés"],
+                            [3537, "Toundra Boréenne"],             [  66, "Zul'Drak"],
+                            [null, "Donjons"],
+                            [4494, "Ahn'kahet : l'Ancien royaume"], [4277, "Azjol -Nérub"],                 [3716, "Basse-tourbière"],              [3715, "Caveau de la vapeur"],          [ 718, "Cavernes des Lamentations"],
+                            [1196, "Cime d'Utgarde"],               [2367, "Contreforts de Hautebrande d'antan"],                                   [3790, "Cryptes Auchenaï"],             [ 209, "Donjon d'Ombrecroc"],
+                            [ 206, "Donjon d'Utgarde"],             [4196, "Donjon de Drak'Tharon"],        [3717, "Le seigneur du Givre Ahune"],   [4813, "Fosse de Saron"],               [3713, "Fournaise du sang"],
+                            [ 721, "Gnomeregan"],                   [2437, "Gouffre de Ragefeu"],           [4416, "Gundrak"],                      [2557, "Hache-tripes"],                 [ 491, "Kraal de Tranchebauge"],
+                            [4723, "L'épreuve du champion"],        [4100, "L'Épuration de Stratholme"],    [4228, "L'Oculus"],                     [3848, "L’Arcatraz"],                   [3847, "La Botanica"],
+                            [4809, "La Forge des âmes"],            [3789, "Labyrinthe des ombres"],        [4415, "Le fort Pourpre"],              [3849, "Le Méchanar"],                  [4265, "Le Nexus"],
+                            [2366, "Le Noir Marécage"],             [4272, "Les salles de Foudre"],         [4264, "Les salles de Pierre"],         [2100, "Maraudon"],                     [ 796, "Monastère écarlate"],
+                            [1581, "Mortemines"],                   [1583, "Pic Rochenoire"],               [ 717, "Prison de Hurlevent"],          [ 719, "Profondeurs de Brassenoire"],   [1584, "Profondeurs de Rochenoire"],
+                            [3562, "Remparts des Flammes infernales"],[3714, "Salles brisées"],             [4820, "Salles des Reflets"],           [3791, "Salles des Sethekk"],           [2057, "Scholomance"],
+                            [ 722, "Souilles de Tranchebauge"],     [2017, "Stratholme"],                   [1477, "Temple englouti"],              [4131, "Terrasse des Magistères"],      [3792, "Tombes-mana"],
+                            [1337, "Uldaman"],                      [1176, "Zul'Farrak"],
+                            [null, "Raids"],
+                            [4603, "Caveau d'Archavon"],            [3607, "Caverne du sanctuaire du Serpent"],                                     [4812, "Citadelle de la Couronne de glace"],
+                            [2717, "Cœur du Magma"],                [3845, "Donjon de la Tempête"],         [3457, "Karazhan"],                     [4722, "L'épreuve du croisé"],          [4500, "L'Œil de l'éternité"],
+                            [3606, "La bataille du mont Hyjal"],    [4075, "Le Puits de soleil"],           [3923, "Le repaire de Gruul"],          [3836, "Le repaire de Magtheridon"],    [4493, "Le sanctum Obsidien"],
+                            [4987, "Le sanctum Rubis"],             [3456, "Naxxramas"],                    [2159, "Repaire d'Onyxia"],             [2677, "Repaire de l'Aile noire"],      [3429, "Ruines d'Ahn'Qiraj"],
+                            [3428, "Temple d'Ahn'Qiraj"],           [3959, "Temple noir"],                  [4273, "Ulduar"],                       [3805, "Zul'Aman"],                     [1977, "Zul'Gurub"],
+                            [null, "Champs de bataille"],
+                            [3358, "Bassin d'Arathi"],              [3277, "Goulet des Chanteguerres"],     [4710, "Île des Conquérants"],          [3820, "L'Œil du cyclone"],             [4384, "Rivage des Anciens"],
+                            [2597, "Vallée d'Alterac"],
+                            [null, "Arènes"],
+                            [4378, "Arène de Dalaran"],             [3698, "Arène de Nagrand"],             [3702, "Arène des Tranchantes"],        [4406, "L'Arène des valeureux"],        [3968, "Ruines de Lordaeron"]
                         ],
         resistance:     [
                             [6, "Arcane"],                          [2, "Feu"],                             [3, "Nature"],                          [4, "Givre"],                           [5, "Ombre"],
@@ -3709,67 +3761,85 @@ var LANG = {
                         ],
         pvp:            [   [1, "Oui"],                             [3, "Arène"],                           [4, "Champ de bataille"],               [5, "Monde"],                           [2, "Non"]                      ],
         currency:       [
-                            [24368, "Armes de Glissecroc"],         [4291, "Bobine de soie"],               [24245, "Chapeluisant"],                [32572, "Cristal apogide"],             [38425, "Cuir boréen lourd"],
-                            [32569, "Eclat apogide"],               [28558, "Eclat d'esprit"],              [34052, "Eclat de rêve"],               [43228, "Eclat du gardien des pierres"],[40752, "Emblème d'héroïsme"],
-                            [45624, "Emblème de conquête"],         [49426, "Emblème de givre"],            [47241, "Emblème de triomphe"],         [40753, "Emblème de vaillance"],        [23247, "Fleur ardente"],
-                            [44128, "Fourrure arctique"],           [26045, "Gage de bataille de Halaa"],   [26044, "Gage de recherche de Halaa"],  [34664, "Granule de soleil"],           [29434, "Insigne de justice"],
-                            [37829, "Jeton de la fête des Brasseurs"],                                      [43589, "Marque d'honneur de Joug-d'hiver"],                                    [29024, "Marque d'honneur de l'Oeil du cyclone"],
-                            [20560, "Marque d'honneur de la vallée d'Alterac"],                             [20559, "Marque d'honneur du bassin d'Arathi"],                                 [20558, "Marque d'honneur du goulet des Chanteguerres"],
-                            [41596, "Marque de joaillerie de Dalaran"],                                     [32897, "Marque des Illidari"],         [24581, "Marque de Thrallmar"],         [24579, "Marque du bastion de l'Honneur"],
-                            [34597, "Palourde aileron-d'hiver"],    [37836, "Pièce de la KapitalRisk"],     [29735, "Poussière sacrée"],            [43016, "Prix de cuisine de Dalaran"],  [29736, "Rune des arcanes"],
-                            [22484, "Rune nécrotique"],             [44990, "Sceau de champion"],           [47242, "Trophée de la croisade"],      [52027, "Marque de sanctification de conquérant"],
-                            [52030, "Marque de sanctification de conquérant (Héroïque)"],                   [52026, "Marque de sanctification de protecteur"],                              [52029, "Marque de sanctification de protecteur (Héroïque)"],
-                            [52025, "Marque de sanctification de vainqueur"],                               [52028, "Marque de sanctification de vainqueur (Héroïque)"]
+                            [null, "Classique"],
+                            [4291, "Bobine de soie"],                                               [23247, "Fleur ardente"],                                               [37829, "Jeton de la fête des Brasseurs"],
+                            [null, "Burning Crusade"],
+                            [24368, "Armes de Glissecroc"],                                         [24245, "Chapeluisant"],                                                [32572, "Cristal apogide"],
+                            [32569, "Eclat apogide"],                                               [34664, "Granule de soleil"],                                           [32897, "Marque des Illidari"],
+                            [29735, "Poussière sacrée"],                                            [29736, "Rune des Arcanes"],                                            [22484, "Rune nécrotique"],
+                            [null, "Wrath of the Lich King"],
+                            [38425, "Cuir boréen lourd"],                                           [34052, "Eclat de rêve"],                                               [44128, "Fourrure arctique"],
+                            [41596, "Marque de joaillerie de Dalaran"],                             [34597, "Palourde aileron-d'hiver"],                                    [43016, "Prix de cuisine de Dalaran"],
+                            [44990, "Sceau de champion"],
+                            [null, "JcJ"],
+                            [28558, "Eclat d'esprit"],                                              [43228, "Eclat du gardien des pierres"],                                [26045, "Gage de bataille de Halaa"],
+                            [26044, "Gage de recherche de Halaa"],                                  [43589, "Marque d'honneur de Joug-d'hiver"],                            [29024, "Marque d'honneur de l'Oeil du cyclone"],
+                            [20560, "Marque d'honneur de la vallée d'Alterac"],                     [20559, "Marque d'honneur du bassin Arathi"],                           [20558, "Marque d'honneur du goulet des Chanteguerres"],
+                            [24581, "Marque de Thrallmar"],                                         [24579, "Marque du bastion de l'Honneur"],                              [37836, "Pièce de la KapitalRisk"],
+                            [null, "Donjons & Raids"],
+                            [29434, "Ecusson de justice"],                                          [40752, "Emblème d'héroïsme"],                                          [45624, "Emblème de conquête"],
+                            [49426, "Emblème de givre"],                                            [47241, "Emblème de triomphe"],                                         [40753, "Emblème de vaillance"]
                         ],
         itemcurrency:   [
+                            [null, "Ensemble de raid palier 10"],
+                            [52027, "Marque de sanctification de conquérant"],                      [52026, "Marque de sanctification de protecteur"],                      [52025, "Marque de sanctification de vainqueur"],
+                            [52030, "Marque de sanctification de conquérant (Héroïque)"],           [52029, "Marque de sanctification de protecteur (Héroïque)"],           [52028, "Marque de sanctification de vainqueur (Héroïque)"],
+                            [null, "Ensemble de raid palier 9"],
+                            [47242, "Trophée de la croisade"],
+                            [47557, "Tenue de parade du grand conquérant"],                         [47558, "Tenue de parade du grand protecteur"],                         [47559, "Tenue de parade du grand vainqueur"],
+                            [null, "Ensemble de raid palier 8"],
+                            [45635, "Corselet du conquérant indiscipliné"],                         [45636, "Corselet du protecteur indiscipliné"],                         [45637, "Corselet du vainqueur indiscipliné"],
+                            [45638, "Couronne du conquérant indiscipliné"],                         [45639, "Couronne du protecteur indiscipliné"],                         [45640, "Couronne du vainqueur indiscipliné"],
+                            [45632, "Cuirasse du conquérant indiscipliné"],                         [45633, "Cuirasse du protecteur indiscipliné"],                         [45634, "Cuirasse du vainqueur indiscipliné"],
+                            [45653, "Cuissards du conquérant indiscipliné"],                        [45654, "Cuissards du protecteur indiscipliné"],                        [45655, "Cuissards du vainqueur indiscipliné"],
+                            [45641, "Gantelets du conquérant indiscipliné"],                        [45642, "Gantelets du protecteur indiscipliné"],                        [45643, "Gantelets du vainqueur indiscipliné"],
+                            [45644, "Gants du conquérant indiscipliné"],                            [45645, "Gants du protecteur indiscipliné"],                            [45646, "Gants du vainqueur indiscipliné"],
+                            [45647, "Heaume du conquérant indiscipliné"],                           [45648, "Heaume du protecteur indiscipliné"],                           [45649, "Heaume du vainqueur indiscipliné"],
+                            [45650, "Jambières du conquérant indiscipliné"],                        [45651, "Jambières du protecteur indiscipliné"],                        [45652, "Jambières du vainqueur indiscipliné"],
+                            [45656, "Mantelet du conquérant indiscipliné"],                         [45657, "Mantelet du protecteur indiscipliné"],                         [45658, "Mantelet du vainqueur indiscipliné"],
+                            [45659, "Spallières du conquérant indiscipliné"],                       [45660, "Spallières du protecteur indiscipliné"],                       [45661, "Spallières du vainqueur indiscipliné"],
+                            [null, "Ensemble de raid palier 7"],
+                            [40610, "Corselet du conquérant perdu"],                                [40611, "Corselet du protecteur perdu"],                                [40612, "Corselet du vainqueur perdu"],
+                            [40631, "Couronne du conquérant perdu"],                                [40632, "Couronne du protecteur perdu"],                                [40633, "Couronne du vainqueur perdu"],
+                            [40625, "Cuirasse du conquérant perdu"],                                [40626, "Cuirasse du protecteur perdu"],                                [40627, "Cuirasse du vainqueur perdu"],
+                            [40634, "Cuissards du conquérant perdu"],                               [40635, "Cuissards du protecteur perdu"],                               [40636, "Cuissards du vainqueur perdu"],
+                            [40628, "Gantelets du conquérant perdu"],                               [40629, "Gantelets du protecteur perdu"],                               [40630, "Gantelets du vainqueur perdu"],
+                            [40613, "Gants du conquérant perdu"],                                   [40614, "Gants du protecteur perdu"],                                   [40615, "Gants du vainqueur perdu"],
+                            [40616, "Heaume du conquérant perdu"],                                  [40617, "Heaume du protecteur perdu"],                                  [40618, "Heaume du vainqueur perdu"],
+                            [40619, "Jambières du conquérant perdu"],                               [40620, "Jambières du protecteur perdu"],                               [40621, "Jambières du vainqueur perdu"],
+                            [40637, "Mantelet du conquérant perdu"],                                [40638, "Mantelet du protecteur perdu"],                                [40639, "Mantelet du vainqueur perdu"],
+                            [40622, "Spallières du conquérant perdu"],                              [40623, "Spallières du protecteur perdu"],                              [40624, "Spallières du vainqueur perdu"],
+                            [null, "Ensemble de raid palier 6"],
                             [34856, "Bottes du conquérant oublié"],                                 [34857, "Bottes du protecteur oublié"],                                 [34858, "Bottes du vainqueur oublié"],
-                            [34169, "Braies de l'agression naturelle"],                             [34848, "Brassards du conquérant oublié"],                              [34851, "Brassards du protecteur oublié"],
-                            [34852, "Brassards du vainqueur oublié"],                               [34332, "Capuche de Gul'dan"],                                          [34339, "Capuche de la pureté de la Lumière"],
+                            [34848, "Brassards du conquérant oublié"],                              [34851, "Brassards du protecteur oublié"],                              [34852, "Brassards du vainqueur oublié"],
                             [34853, "Ceinture du conquérant oublié"],                               [34854, "Ceinture du protecteur oublié"],                               [34855, "Ceinture du vainqueur oublié"],
-                            [34202, "Châle d'émerveillement"],                                      [29754, "Corselet du champion déchu"],                                  [30236, "Corselet du champion vaincu"],
-                            [45635, "Corselet du conquérant indiscipliné"],                         [31089, "Corselet du conquérant oublié"],                               [40610, "Corselet du conquérant perdu"],
-                            [29753, "Corselet du défenseur déchu"],                                 [30237, "Corselet du défenseur vaincu"],                                [29755, "Corselet du héros déchu"],
-                            [30238, "Corselet du héros vaincu"],                                    [34216, "Corselet du judicateur héroïque"],                             [45636, "Corselet du protecteur indiscipliné"],
-                            [31091, "Corselet du protecteur oublié"],                               [40611, "Corselet du protecteur perdu"],                                [45637, "Corselet du vainqueur indiscipliné"],
-                            [31090, "Corselet du vainqueur oublié"],                                [40612, "Corselet du vainqueur perdu"],                                 [34345, "Couronne d'Anasterian"],
-                            [45638, "Couronne du conquérant indiscipliné"],                         [40631, "Couronne du conquérant perdu"],                                [45639, "Couronne du protecteur indiscipliné"],
-                            [40632, "Couronne du protecteur perdu"],                                [45640, "Couronne du vainqueur indiscipliné"],                          [40633, "Couronne du vainqueur perdu"],
-                            [34245, "Couvre-chef d'Ursoc le Sage"],                                 [45632, "Cuirasse du conquérant indiscipliné"],                         [40625, "Cuirasse du conquérant perdu"],
-                            [45633, "Cuirasse du protecteur indiscipliné"],                         [40626, "Cuirasse du protecteur perdu"],                                [45634, "Cuirasse du vainqueur indiscipliné"],
-                            [40627, "Cuirasse du vainqueur perdu"],                                 [45653, "Cuissards du conquérant indiscipliné"],                        [40634, "Cuissards du conquérant perdu"],
-                            [34167, "Cuissards du mastodonte sacré"],                               [45654, "Cuissards du protecteur indiscipliné"],                        [40635, "Cuissards du protecteur perdu"],
-                            [45655, "Cuissards du vainqueur indiscipliné"],                         [40636, "Cuissards du vainqueur perdu"],                                [34180, "Cuissards gangrefurie"],
+                            [31089, "Corselet du conquérant oublié"],                               [31091, "Corselet du protecteur oublié"],                               [31090, "Corselet du vainqueur oublié"],
+                            [31101, "Espauliers du conquérant oublié"],                             [31103, "Espauliers du protecteur oublié"],                             [31102, "Espauliers du vainqueur oublié"],
+                            [31092, "Gants du conquérant oublié"],                                  [31094, "Gants du protecteur oublié"],                                  [31093, "Gants du vainqueur oublié"],
+                            [31097, "Heaume du conquérant oublié"],                                 [31095, "Heaume du protecteur oublié"],                                 [31096, "Heaume du vainqueur oublié"],
+                            [31098, "Jambières du conquérant oublié"],                              [31100, "Jambières du protecteur oublié"],                              [31099, "Jambières du vainqueur oublié"],
+                            [null, "Ensemble de raid palier 5"],
+                            [30236, "Corselet du champion vaincu"],                                 [30237, "Corselet du défenseur vaincu"],                                [30238, "Corselet du héros vaincu"],
+                            [30248, "Espauliers du champion vaincu"],                               [30249, "Espauliers du défenseur vaincu"],                              [30250, "Espauliers du héros vaincu"],
+                            [30239, "Gants du champion vaincu"],                                    [30240, "Gants du défenseur vaincu"],                                   [30241, "Gants du héros vaincu"],
+                            [30242, "Heaume du champion vaincu"],                                   [30243, "Heaume du défenseur vaincu"],                                  [30244, "Heaume du héros vaincu"],
+                            [30245, "Jambières du champion vaincu"],                                [30246, "Jambières du défenseur vaincu"],                               [30247, "Jambières du héros vaincu"],
+                            [null, "Ensemble de raid palier 4"],
+                            [29754, "Corselet du champion déchu"],                                  [29753, "Corselet du défenseur déchu"],                                 [29755, "Corselet du héros déchu"],
+                            [29763, "Espauliers du champion déchu"],                                [29764, "Espauliers du défenseur déchu"],                               [29762, "Espauliers du héros déchu"],
+                            [29757, "Gants du champion déchu"],                                     [29758, "Gants du défenseur déchu"],                                    [29756, "Gants du héros déchu"],
+                            [29760, "Heaume du champion déchu"],                                    [29761, "Heaume du défenseur déchu"],                                   [29759, "Heaume du héros déchu"],
+                            [29766, "Jambières du champion déchu"],                                 [29767, "Jambières du défenseur déchu"],                                [29765, "Jambières du héros déchu"],
+                            [null, "Divers"],
+                            [34169, "Braies de l'agression naturelle"],                             [34332, "Capuche de Gul'dan"],                                          [34339, "Capuche de la pureté de la Lumière"],
+                            [34202, "Châle d'émerveillement"],                                      [34216, "Corselet du judicateur héroïque"],                             [34345, "Couronne d'Anasterian"],
+                            [34245, "Couvre-chef d'Ursoc le Sage"],                                 [34167, "Cuissards du mastodonte sacré"],                               [34180, "Cuissards gangrefurie"],
                             [34170, "Culotte de la lutte calmante"],                                [34208, "Epaulettes d'équilibre"],                                      [34192, "Espauliers de persévérance"],
-                            [29763, "Espauliers du champion déchu"],                                [30248, "Espauliers du champion vaincu"],                               [31101, "Espauliers du conquérant oublié"],
-                            [29764, "Espauliers du défenseur déchu"],                               [30249, "Espauliers du défenseur vaincu"],                              [29762, "Espauliers du héros déchu"],
-                            [30250, "Espauliers du héros vaincu"],                                  [31103, "Espauliers du protecteur oublié"],                             [31102, "Espauliers du vainqueur oublié"],
-                            [34350, "Gantelets de l'ancienne Ombrelune"],                           [45641, "Gantelets du conquérant indiscipliné"],                        [40628, "Gantelets du conquérant perdu"],
-                            [45642, "Gantelets du protecteur indiscipliné"],                        [40629, "Gantelets du protecteur perdu"],                               [45643, "Gantelets du vainqueur indiscipliné"],
-                            [40630, "Gantelets du vainqueur perdu"],                                [34234, "Gantelets ombreux du paroxysme"],                              [29757, "Gants du champion déchu"],
-                            [30239, "Gants du champion vaincu"],                                    [45644, "Gants du conquérant indiscipliné"],                            [31092, "Gants du conquérant oublié"],
-                            [40613, "Gants du conquérant perdu"],                                   [29758, "Gants du défenseur déchu"],                                    [30240, "Gants du défenseur vaincu"],
-                            [29756, "Gants du héros déchu"],                                        [30241, "Gants du héros vaincu"],                                       [45645, "Gants du protecteur indiscipliné"],
-                            [31094, "Gants du protecteur oublié"],                                  [40614, "Gants du protecteur perdu"],                                   [45646, "Gants du vainqueur indiscipliné"],
-                            [31093, "Gants du vainqueur oublié"],                                   [40615, "Gants du vainqueur perdu"],                                    [34342, "Garde-mains de l'aube"],
+                            [34350, "Gantelets de l'ancienne Ombrelune"],                           [34234, "Gantelets ombreux du paroxysme"],                              [34342, "Garde-mains de l'aube"],
                             [34212, "Gilet du halo solaire"],                                       [34215, "Harnais de guerre de la fureur téméraire"],                    [34211, "Harnais des instincts charnels"],
-                            [34243, "Heaume de la piété ardente"],                                  [29760, "Heaume du champion déchu"],                                    [30242, "Heaume du champion vaincu"],
-                            [45647, "Heaume du conquérant indiscipliné"],                           [31097, "Heaume du conquérant oublié"],                                 [40616, "Heaume du conquérant perdu"],
-                            [29761, "Heaume du défenseur déchu"],                                   [30243, "Heaume du défenseur vaincu"],                                  [29759, "Heaume du héros déchu"],
-                            [30244, "Heaume du héros vaincu"],                                      [45648, "Heaume du protecteur indiscipliné"],                           [31095, "Heaume du protecteur oublié"],
-                            [40617, "Heaume du protecteur perdu"],                                  [45649, "Heaume du vainqueur indiscipliné"],                            [31096, "Heaume du vainqueur oublié"],
-                            [40618, "Heaume du vainqueur perdu"],                                   [29766, "Jambières du champion déchu"],                                 [30245, "Jambières du champion vaincu"],
-                            [45650, "Jambières du conquérant indiscipliné"],                        [31098, "Jambières du conquérant oublié"],                              [40619, "Jambières du conquérant perdu"],
-                            [29767, "Jambières du défenseur déchu"],                                [30246, "Jambières du défenseur vaincu"],                               [29765, "Jambières du héros déchu"],
-                            [30247, "Jambières du héros vaincu"],                                   [45651, "Jambières du protecteur indiscipliné"],                        [31100, "Jambières du protecteur oublié"],
-                            [40620, "Jambières du protecteur perdu"],                               [45652, "Jambières du vainqueur indiscipliné"],                         [31099, "Jambières du vainqueur oublié"],
-                            [40621, "Jambières du vainqueur perdu"],                                [34186, "Mailles de l'orage tumultueux"],                               [45656, "Mantelet du conquérant indiscipliné"],
-                            [40637, "Mantelet du conquérant perdu"],                                [45657, "Mantelet du protecteur indiscipliné"],                         [40638, "Mantelet du protecteur perdu"],
-                            [45658, "Mantelet du vainqueur indiscipliné"],                          [40639, "Mantelet du vainqueur perdu"],                                 [34351, "Protège-mains de majesté paisible"],
-                            [34195, "Protège-épaules de véhémence"],                                [34233, "Robe de la Lumière chancelante"],                              [34244, "Semblance fourbe"],
-                            [34209, "Spallières de reconquête"],                                    [45659, "Spallières du conquérant indiscipliné"],                       [40622, "Spallières du conquérant perdu"],
-                            [45660, "Spallières du protecteur indiscipliné"],                       [40623, "Spallières du protecteur perdu"],                              [34193, "Spallières du sauveur thalassien"],
-                            [45661, "Spallières du vainqueur indiscipliné"],                        [40624, "Spallières du vainqueur perdu"],                               [47557, "Tenue de parade du grand conquérant"],
-                            [47558, "Tenue de parade du grand protecteur"],                         [47559, "Tenue de parade du grand vainqueur"]
+                            [34243, "Heaume de la piété ardente"],                                  [34186, "Mailles de l'orage tumultueux"],                               [34195, "Protège-épaules de véhémence"],
+                            [34351, "Protège-mains de majesté paisible"],                           [34233, "Robe de la Lumière chancelante"],                              [34244, "Semblance fourbe"],
+                            [34209, "Spallières de reconquête"],                                    [34193, "Spallières du sauveur thalassien"],                            [34229, "Vêtements des rivages sereins"]
                         ],
         queststart:     [   [3, "Objet"],                           [1, "PNJ"],                             [2, "Entité"]                           ],
         questend:       [   [1, "PNJ"],                             [2, "Entité"]                           ],
@@ -3816,7 +3886,7 @@ var LANG = {
                             [31,  "Increase Run Speed %"],          [32,  "Mod Mounted Speed %"],           [33,  "Decrease Run Speed %"],          [34,  "Mod Maximum Health - Flat"],     [35,  "Mod Maximum Power - Flat"],
                             [36,  "Shapeshift"],                    [37,  "Spell Effect Immunity"],         [38,  "Spell Aura Immunity"],           [39,  "Spell School Immunity"],         [40,  "Damage Immunity"],
                             [41,  "Dispel Type Immunity"],          [42,  "Proc Trigger Spell"],            [43,  "Proc Trigger Damage"],           [44,  "Track Creatures"],               [45,  "Track Resources"],
-                            [46,  "Ignore All Gear"],               [47,  "Mod Parry %"],                   /* [48, null] */                        [49,  "Mod Dodge %"],                   [50,  "Mod Critical Healing Amount %"],
+                            [46,  "Ignore All Gear"],               [47,  "Mod Parry %"],                   [48,  "Periodic Trigger Spell from Client"],[49,  "Mod Dodge %"],               [50,  "Mod Critical Healing Amount %"],
                             [51,  "Mod Block %"],                   [52,  "Mod Physical Crit Chance"],      [53,  "Periodically Drain Health"],     [54,  "Mod Physical Hit Chance"],       [55,  "Mod Spell Hit Chance"],
                             [56,  "Transform"],                     [57,  "Mod Spell Crit Chance"],         [58,  "Increase Swim Speed %"],         [59, "Mod Damage Done Versus Creature"],[60,  "Pacify & Silence"],
                             [61,  "Mod Size %"],                    [62,  "Periodically Transfer Health"],  [63,  "Periodically Transfer Power"],   [64,  "Periodically Drain Power"],      [65,  "Mod Spell Haste % (not stacking)"],
@@ -3898,11 +3968,10 @@ var LANG = {
                             [131, "Play Sound"],                    [132, "Play Music"],                    [133, "Unlearn Specialization"],        [134, "Kill Credit2"],                  [135, "Call Pet"],
                             [136, "Heal for % of Total Health"],    [137, "Give % of Total Power"],         [138, "Leap Back"],                     [139, "Abandon Quest"],                 [140, "Force Spell Cast"],
                             [141, "Force Spell Cast with Value"],   [142, "Trigger Spell with Value"],      [143, "Apply Area Aura - Pet Owner"],   [144, "Knockback to Dest."],            [145, "Pull Towards Dest."],
-                            [146, "Activate Rune"],                 [147, "Fail Quest"],                                                            [149, "Charge to Dest."],               [150, "Start Quest"],
+                            [146, "Activate Rune"],                 [147, "Fail Quest"],                    [148, "Trigger Missile with Value"],    [149, "Charge to Dest."],               [150, "Start Quest"],
                             [151, "Trigger Spell 2"],               [152, "Summon - Refer-A-Friend"],       [153, "Create Tamed Pet"],              [154, "Discover Flight Path"],          [155, "Dual Wield 2H Weapons"],
-                            [156, "Add Socket to Item"],            [157, "Create Tradeskill Item"],        [158, "Milling"],                       [159, "Rename Pet"],
-                            [161, "Change Talent Spec. Count"],     [162, "Activate Talent Spec."],                                                 [164, "Remove Aura"],
-                                                                    [167, "Update Player Phase"]
+                            [156, "Add Socket to Item"],            [157, "Create Tradeskill Item"],        [158, "Milling"],                       [159, "Rename Pet"],                    [160, "Force Cast 2"],
+                            [161, "Change Talent Spec. Count"],     [162, "Activate Talent Spec."],                                                 [164, "Remove Aura"]
                         ],
         damagetype:     [
                             [1, "Aucun"],                           [2, "Magie"],                           [3, "En mêlée"],                        [4, "À distance"]
@@ -3917,6 +3986,168 @@ var LANG = {
                             [1, "Enclume"],                         [2, "Métier à tisser"],                 [3, "Forge"],                           [4, "Feu de cuisine"],                  [663, "Laboratoire d'alchimie"],
                             [883, "Puits de lune"]
                         ],
+        spell_flags1: [
+            [1, "Unknown attribute 0@Attr0"], [2, "Treat as ranged attack"],
+            [3, "On next melee (type 1)"], [4, "Replenishment (client only)"],
+            [5, "Treat as ability"], [6, "Trade skill recipe"],
+            [7, "Passive spell"], [8, "Hidden in UI (client only)"],
+            [9, "Hidden in combat log (client only)"], [10, "Auto-target mainhand item (client only)"],
+            [11, "On next melee (type 2)"], [12, "Unknown attribute 11@Attr0"],
+            [13, "Only usable during daytime (unused)"], [14, "Only usable during nighttime (unused)"],
+            [15, "Only usable indoors"], [16, "Only usable outdoors"],
+            [17, "Not usable while shapeshifted"], [18, "Only usable in stealth"],
+            [19, "Don't shealthe weapons (client only)"], [20, "Scale with caster level"],
+            [21, "Stop attacking after cast"], [22, "Prevent physical avoidance"],
+            [23, "Automatically face target during cast (client only)"], [24, "Can be cast while dead"],
+            [25, "Can be cast while mounted"], [26, "Cooldown starts on expiry"],
+            [27, "Is negative spell"], [28, "Can be cast while sitting"],
+            [29, "Cannot be used in combat"], [30, "Pierce invulnerability"],
+            [31, "Periodic resistance checks"], [32, "Aura cannot be cancelled"]
+        ],
+        spell_flags2: [
+            [1, "Dismiss Pet on cast"], [2, "Drain all power"],
+            [3, "Channeled (type 1)"], [4, "Ignore redirection effects"],
+            [5, "Unknown attribute 4@Attr1"], [6, "Does not break stealth"],
+            [7, "Channeled (type 2)"], [8, "Ignore reflection effects"],
+            [9, "Target cannot be in combat"], [10, "Starts auto-attack (client only)"],
+            [11, "Does not generate threat"], [12, "Unknown attribute 11@Attr1"],
+            [13, "Pickpocket (client only)"], [14, "Farsight aura (client only)"],
+            [15, "Track target while channeling"], [16, "Immunity cancels preapplied auras"],
+            [17, "Unaffected by school immunities"], [18, "Cannot be autocast by pet"],
+            [19, "Unknown attribute 18@Attr1"], [20, "Cannot be self-cast"],
+            [21, "Requires combo points (type 1)"], [22, "Unknown attribute 21@Attr1"],
+            [23, "Requires combo points (type 2)"], [24, "Unknwon attribute 23@Attr1"],
+            [25, "Fishing (client only)"], [26, "Unknown attribute 25@Attr1"],
+            [27, "Unknown attribute 26@Attr1"], [28, "Unknown attribute 27@Attr1"],
+            [29, "Hide in aura bar (client only)"], [30, "Show spell name during channel (client only)"],
+            [31, "Enable at dodge"], [32, "Unknown attribute 31@Attr1"]
+        ],
+        spell_flags3: [
+            [1, "Can target dead players or corpses"], [2, "Unknown attribute 1@Attr2"],
+            [3, "Ignore Line of Sight"], [4, "Ignore aura scaling"],
+            [5, "Show in stance bar (client only)"], [6, "Ranged auto-attack spell"],
+            [7, "Cannot target others' tapped units"], [8, "Unknown attribute 7@Attr2"],
+            [9, "Unknown attribute 8@Attr2"], [10, "Unknown attribute 9@Attr2"],
+            [11, "Unknown attribute 10@Attr2"], [12, "Health Funnel"],
+            [13, "Unknown attribute 12@Attr2"], [14, "Enchant persists when entering arena"],
+            [15, "Unknown attribute 14@Attr2"], [16, "Unknown attribute 15@Attr2"],
+            [17, "Tame Beast"], [18, "Don't reset swing timer"],
+            [19, "Requires dead pet"], [20, "Also allow outside shapeshift"],
+            [21, "Unknown attribute 20@Attr2"], [22, "Damage reduction ability"],
+            [23, "Unknown attribute 22@Attr2"], [24, "Arcane Concentration"],
+            [25, "Unknown attribute 24@Attr2"], [26, "Unknown attribute 25@Attr2"],
+            [27, "Pierce aura application immunities"], [28, "Unknown attribute 27@Attr2"],
+            [29, "Unknown attribute 28@Attr2"], [30, "Cannot critically strike"],
+            [31, "Allow triggered spell to trigger (type 1)"], [32, "Food buff (client only)"]
+        ],
+        spell_flags4: [
+            [1, "Unknown attribute 0@Attr3"], [2, "1 Ignores subclass mask check when checking proc"],
+            [3, "Unknown attribute 2@Attr3"], [4, "Blockable spell"],
+            [5, "Ignore resurrection timer"], [6, "Unknown attribute 5@Attr3"],
+            [7, "Unknown attribute 6@Attr3"], [8, "Stack separately for each caster"],
+            [9, "Can only target players"], [10, "Allow triggered spell to trigger (type 2)"],
+            [11, "Require main hand weapon"], [12, "Can only be cast in battleground"],
+            [13, "Can only target ghost players"], [14, "Do not display channel bar (client only)"],
+            [15, "Honorless Target"], [16, "Unknown attribute 15@Attr3"],
+            [17, "Cannot trigger procs"], [18, "No initial aggro"],
+            [19, "Ignore hit result"], [20, "Cannot trigger spells during aura proc"],
+            [21, "Persists through death"], [22, "Unknown attribute 21@Attr3"],
+            [23, "Requires equipped Wand"], [24, "Unknown attribute 23@Attr3"],
+            [25, "Requires offhand weapon"], [26, "Treat as periodic effect"],
+            [27, "Can trigger from triggered spells"], [28, "Drain Soul"],
+            [29, "Unknown attribute 28@Attr3"], [30, "Damage dealt is unaffected by modifiers"],
+            [31, "Do not show range in tooltip (client only)"], [32, "Unknown attribute 31@Attr3"]
+        ],
+        spell_flags5: [
+            [1, "Cannot be resisted"], [2, "Only proc on self-cast"],
+            [3, "Buff expires while offline"], [4, "Unknown attribute 3@Attr4"],
+            [5, "Treat as delayed spell"], [6, "Unknown attribute 5@Attr4"],
+            [7, "Aura cannot be stolen"], [8, "Can be cast while casting"],
+            [9, "Deals fixed damage"], [10, "Spell is initially disabled (client only)"],
+            [11, "Attack speed modifies cost"], [12, "Unknown attribute 11@Attr4"],
+            [13, "Unknown attribute 12@Attr4"], [14, "Unknown attribute 13@Attr4"],
+            [15, "Damage does not break auras"], [16, "Unknown attribute 15@Attr4"],
+            [17, "Not usable in arena"], [18, "Usable in arena"],
+            [19, "Chain area targets"], [20, "Unknown attribute 19@Attr4"],
+            [21, "Allow self-cast to override stronger aura (client only)"], [22, "Keep when entering arena"],
+            [23, "Unknown attribute 22@Attr4"], [24, "Cannot trigger item spells"],
+            [25, "Unknown attribute 24@Attr4"], [26, "Pet Scaling aura"],
+            [27, "Only in Outland/Northrend"], [28, "Inherit critical chance from triggering aura"],
+            [29, "Unknown attribute 28@Attr4"], [30, "Unknown attribute 29@Attr4"],
+            [31, "Unknown attribute 30@Attr4"], [32, "Unknown attribute 31@Attr4"]
+        ],
+        spell_flags6: [
+            [1, "Can be channeled while moving"], [2, "No reagents during arena preparation"],
+            [3, "Remove when entering arena"], [4, "Usable while stunned"],
+            [5, "Unknown attribute 4@Attr5"], [6, "Single-target aura"],
+            [7, "Unknown attribute 6@Attr5"], [8, "Unknown attribute 7@Attr5"],
+            [9, "Unknown attribute 8@Attr5"], [10, "Immediately do periodic tick on apply"],
+            [11, "Do not send aura duration to client"], [12, "Auto-target target of target (client only)"],
+            [13, "Unknown attribute 12@Attr5"], [14, "Duration scales with Haste Rating"],
+            [15, "Unknown attribute 14@Attr5"], [16, "Unknown attribute 15@Attr5"],
+            [17, "Unknown attribute 16@Attr5"], [18, "Usable while feared"],
+            [19, "Usable while confused"], [20, "Do not auto-turn while casting"],
+            [21, "Unknown attribute 20@Attr5"], [22, "Unknown attribute 21@Attr5"],
+            [23, "Unknown attribute 22@Attr5"], [24, "Unknown attribute 23@Attr5"],
+            [25, "Unknown attribute 24@Attr5"], [26, "Unknown attribute 25@Attr5"],
+            [27, "Ignore line of sight checks"], [28, "Don't show aura if self-cast (client only)"],
+            [29, "Don't show aura unless self-cast (client only)"], [30, "Unknown attribute 29@Attr5"],
+            [31, "Unknown attribute 30@Attr5"], [32, "Unknown attribute 31@Attr5"]
+        ],
+        spell_flags7: [
+            [1, "Don't display cooldown (client only)"], [2, "Only usable in arena"],
+            [3, "Ignore all preventing caster auras"], [4, "Ignore immunity flags when assisting"],
+            [5, "Unknown attribute 4@Attr6"], [6, "Don't consume proc charges"],
+            [7, "Generate spell_cast event instead of aura_start (client only)"], [8, "Unknown attribute 7@Attr6"],
+            [9, "Do not implicitly target in CC"], [10, "Unknown attribute 9@Attr6"],
+            [11, "Can target possessed friends"], [12, "Unusable in raid instances"],
+            [13, "Castable while caster is on vehicle"], [14, "Can target invisible units"],
+            [15, "Unknown attribute 14@Attr6"], [16, "Unknown attribute 15@Attr6"],
+            [17, "Unknown attribute 16@Attr6"], [18, "Unknown attribute 17@Attr6"],
+            [19, "Spell is cast by charmer"], [20, "Unknown attribute 19@Attr6"],
+            [21, "Only visible to caster (client only)"], [22, "Client UI target effects (client only)"],
+            [23, "Unknown attribute 22@Attr6"], [24, "Unknown attribute 23@Attr6"],
+            [25, "Can target untargetable units"], [26, "Do not reset swing timer if cast time is instant"],
+            [27, "Unknown attribute 26@Attr6"], [28, "Limit applicable %healing modifiers"],
+            [29, "Unknown attribute 28@Attr6"], [30, "Limit applicable %damage modifiers"],
+            [31, "Unknown attribute 30@Attr6"], [32, "Ignore cooldown modifiers for category cooldown"]
+        ],
+        spell_flags8: [
+            [1, "Unknown attribute 0@Attr7"], [2, "Ignore duration modifiers"],
+            [3, "Reactivate at resurrect (client only)"], [4, "Is cheat spell"],
+            [5, "Unknown attribute 4@Attr7"], [6, "Summons player-owned totem"],
+            [7, "Damage dealt by this does not cause spell pushback"], [8, "Unknown attribute 7@Attr7"],
+            [9, "Horde only"], [10, "Alliance only"],
+            [11, "Dispel/Spellsteal remove individual charges"], [12, "Only interrupt non-player casting"],
+            [13, "Unknown attribute 12@Attr7"], [14, "Unknown attribute 13@Attr7"],
+            [15, "Unknown attribute 14@Attr7"], [16, "Unknown attribute 15@Attr7"],
+            [17, "Can restore secondary power"], [18, "Unknown attribute 17@Attr7"],
+            [19, "Has charge effect"], [20, "Is zone teleport"],
+            [21, "Unknown attribute 20@Attr7"], [22, "Unknown attribute 21@Attr7"],
+            [23, "Ignore cold weather flying restriction"], [24, "Unknown attribute 23@Attr7"],
+            [25, "Unknown attribute 24@Attr7"], [26, "Unknown attribute 25@Attr7"],
+            [27, "Unknown attribute 26@Attr7"], [28, "Unknown attribute 27@Attr7"],
+            [29, "Consolidate in raid buff frame (client only)"], [30, "Unknown attribute 29@Attr7"],
+            [31, "Unknown attribute 30@Attr7"], [32, "Client indicator (client only)"]
+        ],
+        spell_flagsCu: [
+            [1, 'Triggered by weapon enchant proc'], [2, 'Target cone from behind caster'],
+            [3, 'Narrow line-shaped target cone'], [4, 'Damage is split among targets'],
+            [5, 'Generates no initial threat'], [6, 'Crowd-control aura'],
+            [7, 'Does not break stealth'], [8, 'Can critically strike'],
+            [9, 'Deals direct damage'], [10, 'Charges to target'],
+            [11, 'Pickpocket spell'], [12, 'Add new effect amount to existing periodic on refresh'],
+            [13, 'Effect 1 is negative'], [14, 'Effect 2 is negative'],
+            [15, 'Effect 3 is negative'], [16, 'Ignores armor'],
+            [17, 'Requires target facing caster'], [18, 'Requires caster behind target'],
+            [19, 'Allows targeting while target is on taxi'], [20, 'Requires a ranged weapon'],
+            [21, 'Binary spell (hit-or-miss, no partial resist)'], [22, 'Armor and magic resistance reduce damage'],
+            [23, 'Unused attribute 22@AttrCu'], [24, 'Reserved attribute 23@AttrCu'],
+            [25, 'Aura cannot be saved across logout'], [26, 'Reserved attribute 25@AttrCu'],
+            [27, "Unused attribute 26@AttrCu"], [28, "Unused attribute 27@AttrCu"],
+            [29, "Unused attribute 28@AttrCu"], [30, "Unused attribute 29@AttrCu"],
+            [31, "Unused attribute 30@AttrCu"], [32, "Unused attribute 31@AttrCu"]
+        ],
         flags:          [
                             [1, '0x00000001'],                      [2, '0x00000002'],                      [3, '0x00000004'],                      [4, '0x00000008'],                      [5, '0x00000010'],
                             [6, '0x00000020'],                      [7, '0x00000040'],                      [8, '0x00000080'],                      [9, '0x00000100'],                      [10,'0x00000200'],
@@ -3925,7 +4156,18 @@ var LANG = {
                             [21,'0x00100000'],                      [22,'0x00200000'],                      [23,'0x00400000'],                      [24,'0x00800000'],                      [25,'0x01000000'],
                             [26,'0x02000000'],                      [27,'0x04000000'],                      [28,'0x08000000'],                      [29,'0x10000000'],                      [30,'0x20000000'],
                             [31,'0x40000000'],                      [32,'0x80000000']
-                       ]
+                        ],
+        itemvisuals:    [                                   // aowow - custom
+                            [2,   'BlueGlow Low'],                  [62,  'BlueGlow Med'],                  [1,   'BlueGlow High'],                 [3,   'BlueFlame Low'],                 [50,  'RedGlow Low'],
+                            [121, 'RedGlow High'],                  [45,  'RedFlame Low'],                  [48,  'YellowGlow Low'],                [122, 'YellowGlow High'],               [147, 'YellowFlame Low'],
+                            [123, 'WhiteGlow Low'],                 [124, 'WhiteGlow High'],                [144, 'WhiteFlame Low'],                [125, 'GreenGlow Low'],                 [126, 'GreenGlow High'],
+                            [145, 'GreenFlame Low'],                [127, 'PurpleGlow Low'],                [141, 'PurpleGlow High'],               [146, 'PurpleFlame Low'],               [142, 'BlackGlow Low'],
+                            [143, 'BlackGlow High'],                [148, 'BlackFlame Low'],                [42,  'SkullBalls'],                    [46,  'PoisonDrip'],                    [47,  'Sparkle A'],
+                            [51,  'Shaman Fire'],                   [52,  'Shaman Frost'],                  [81,  'Shaman Rock'],                   [101, 'Shaman Wind'],                   [182, 'MongooseGlow High'],
+                            [183, 'SavageryGlow High'],             [184, 'SoulfrostGlow High'],            [185, 'SunfireGlow High'],              [186, 'BattlemasterGlow High'],         [187, 'SpellSurgeGlow High'],
+                            [193, 'ExecutionerGlow High'],          [194, 'DisintigrateGlow High'],         [158, 'Fire Blue PreCast Uber Hand'],   [177, 'Holy Precast Low Hand'],         [195, 'IcyEnchant High'],
+                            [207, 'FrozenRuneWeapon State']
+                        ]
     },
 
     fiitems: {
@@ -4017,6 +4259,8 @@ var LANG = {
         rewardedbyquestin:       "Récompense d'une quête dans...",
         soldbynpc:               "Vendu par le PNJ #...",
         soldbyvendor:            "Vendu par un marchand",
+        itemvisual:              "Visual Effect",           // aowow - custom
+        spellvisual:             "Visual Spell Effect #...", // aowow - custom
 
         sepcommunity:            "Communauté",
         hascomments:             "A des commentaires",
@@ -4128,6 +4372,7 @@ var LANG = {
         id:                      "ID",
         classspecific:           "Classe-spécifique",
         racespecific:            "Spécifique à la race",
+        setspvpflag:             "Vous garde en mode JvJ",
 
         sepgainsrewards:         "Gains/récompenses",
         experiencegained:        "Expérience gagnée",
@@ -4183,6 +4428,13 @@ var LANG = {
         effecttype:                 "Type d'effet",
         scalingap:                  "S'équilibre avec la puissance d'attaque",
         scalingsp:                  "S'équilibre avec la puissance des sorts",
+        duration_stc:               "Durée (secondes)",
+        gcdcategory_stc:            "Catégorie GCD",
+        givesResourceType_stc:      "[Gives resource type]",
+        inMyFavorites_stc:          "Dans mes favoris",
+        maximumRange_stc:           "Portée maximale",
+        minimumRange_stc:           "Portée minimale",
+        modifiesSpell_filter:       "Modifie le sort #…",
 
         sepattributes:              "Attributs",
         combatcastable:             "Utilisable en combat",
@@ -4245,6 +4497,7 @@ var LANG = {
         totemspell:                 "Totem",
         bandagespell:               "Sort de bandage",
         onGlobalCooldown:           "Sur le temps de recharge global",
+        onlyaffectsingletarget:     "Cette aura n'affecte qu'une seule cible",
 
         sepcommunity:               "Communauté",
         hascomments:                "A des commentaires",
@@ -4252,19 +4505,19 @@ var LANG = {
         hasvideos:                  "A des vidéos",
 
         sepstaffonly:               "Employés seulement",
-        flags1:                     "Flags (1)",
-        flags2:                     "Flags (2)",
-        flags3:                     "Flags (3)",
-        flags4:                     "Flags (4)",
-        flags5:                     "Flags (5)",
-        flags6:                     "Flags (6)",
-        flags7:                     "Flags (7)",
-        flags8:                     "Flags (8)",
-        flags9:                     "Flags (9)",
-        flags10:                    "Flags (10)",
-        flags11:                    "Flags (11)",
-        flags12:                    "Flags (12)",
-        flags13:                    "Flags (13)"
+        flags1:                     "Attributes",           // Flags (1)
+        flags2:                     "AttributesEx",         // Flags (2)
+        flags3:                     "AttributesExB",        // Flags (3)
+        flags4:                     "AttributesExC",        // Flags (4)
+        flags5:                     "AttributesExD",        // Flags (5)
+        flags6:                     "AttributesExE",        // Flags (6)
+        flags7:                     "AttributesExF",        // Flags (7)
+        flags8:                     "AttributesExG",        // Flags (8)
+        flags9:                     "AttributesCustom",     // Flags (9)
+        flags10:                    "Flags (10)",           // not used
+        flags11:                    "FamilyFlags (1)",      // Flags (11)
+        flags12:                    "FamilyFlags (2)",      // Flags (12)
+        flags13:                    "FamilyFlags (3)"       // Flags (13)
     },
 
     fiachievements: {
@@ -4297,6 +4550,8 @@ var LANG = {
         wearingitem:          "Porte l'objet #...",
         wearingpermenchant:   "Porte l'enchantement #...",
         completedachievement: "Haut-fait complété #...",
+        ownsmount:            "Possède la monture #...",
+        ownspet:              "Possède le compagnon #...",
 
         sepprofession:        "Métiers",
         alchemy:              "Niveau d'Alchimie",
@@ -4355,6 +4610,7 @@ var LANG = {
         id:             "ID",
         hascondition:   "[Requires a combination of gems]",
         requiresprof:   "Requiert un métier",
+        itemvisual:     "Visual Effect",                    // aowow - custom
 
         sepcommunity:   "Communauté",
         hascomments:    "A des commentaires",
@@ -4364,7 +4620,8 @@ var LANG = {
 
     fiareatrigger: {
         sepgeneral: "Général",
-        id:         "ID"
+        id:         "ID",
+        foundin:    "Se trouve dans..."
     },
     // end aowow custom
 
@@ -4489,7 +4746,7 @@ var LANG = {
     pr_tip_quests:   "Note: <span class=\"tip\">Certaines</span> quêtes ne sont pas retrouvables par les API de Blizzard.",
 
     pr_header_noname:    "Sans nom",
-    pr_header_character: "Niveau $1 <a href=\"?class=$4\">$2</a> <a href=\"?class=$5\" class=\"c$5\">$3</a>",
+    pr_header_character: 'Niveau $1 <a href="?race=$4">$2</a> <a href="?class=$5" class="c$5">$3</a>',
     pr_header_edit:      "Édition",
     pr_header_armory:    "Armurerie",
     pr_header_help:      "Aide",
@@ -4897,6 +5154,25 @@ var LANG = {
 
     /* AoWoW: start custom */
 
+    // Quest Detail Page
+    atlevel_format:    '($1 au niveau $2)',      // WH.TERMS.atlevel_format
+    experience_format: "%s points d'expérience", // WH.TERMS.experience_format
+    minimum_abbrev:    'Min',                    // WH.TERMS.minimum_abbrev
+
+    // Profiler completions import
+    completion:    'Achèvement', // WH.TERMS.completion
+    complete:      'Complète',   // WH.TERMS.complete
+    incomplete:    'Incomplet',  // WH.TERMS.incomplete
+    parens_format: '$1 ($2)',    // WH.TERMS.parens_format
+
+    // click to copy fn
+    copied:            'Copié',
+    clickToCopy:       'Cliquer pour Copier',
+    nothingToCopy_tip: 'Rien à copier !',
+    copy_clipboard:    'Copier',
+    copy_format:       'Copier %s',
+
+    // TC conditions display
     tab_conditions:    '[Conditions]',
     tab_condition_for: '[Condition for]',
     cnd_either:        '[Either]',

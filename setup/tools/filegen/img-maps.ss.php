@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -11,70 +13,72 @@ CLISetup::registerSetup("build", new class extends SetupScript
 {
     use TrComplexImage;
 
-    protected $info = array(
-        'img-maps'   => [[   ], CLISetup::ARGV_PARAM,    'Generate zone and continental maps and the corresponding \'zones\' datasets.'                                                          ],
+    protected array $info = array(
+        'img-maps'   => [[   ], CLISetup::ARGV_PARAM,    'Generate zone and continental maps and the corresponding \'zones\' datasets.'                 ],
 /* 1 */ 'spawnmaps'  => [['1'], CLISetup::ARGV_OPTIONAL, 'Fallback to generate alpha masks for each zone to match creature and gameobject spawn points.'],
 /* 2 */ 'subzones'   => [['2'], CLISetup::ARGV_OPTIONAL, 'Generate additional area maps with highlighting for subzones (optional; skipped by default)'  ],
 /* 4 */ 'skip-zones' => [['3'], CLISetup::ARGV_OPTIONAL, 'Prevent default output of zone maps.'                                                         ]
     );
 
-    protected $useGlobalStrings = true;
-    protected $dbcSourceFiles   = ['worldmapoverlay', 'worldmaparea', 'dungeonmap'];
-    protected $requiredDirs     = ['datasets/'];
+    protected bool  $useGlobalStrings = true;
+    protected array $dbcSourceFiles   = ['worldmapoverlay', 'worldmaparea', 'dungeonmap'];
+    protected array $requiredDirs     = ['datasets/'];
 
-    private const M_MAPS     = (1 << 0);
-    private const M_SPAWNS   = (1 << 1);
-    private const M_SUBZONES = (1 << 2);
+    private const int M_MAPS     = (1 << 0);
+    private const int M_SPAWNS   = (1 << 1);
+    private const int M_SUBZONES = (1 << 2);
 
-    private $modeMask = self::M_SPAWNS | self::M_MAPS;
+    private int $modeMask = self::M_SPAWNS | self::M_MAPS;
 
-    private const SPAWNMAP_WH   = 1000;                     // it is square
-    private const MAP_W         = 1002;
-    private const MAP_H         = 668;
-    private const A_THRESHOLD   = 95;                       // alpha threshold to define subZones: set it too low and you have unspawnable areas inside a zone; set it too high and the border regions overlap
-    private const COLOR_WHITE   = [255, 255, 255];          // rgb
-    private const COLOR_BLACK   = [  0,   0,   0];          // rgb
-    private const COLOR_SUBZONE = [  0, 230, 255, 74];      // rgba - note: rgb is 0-255, a is 0-127
+    private const int   SPAWNMAP_WH   = 1000;                // it is square
+    private const int   MAP_W         = 1002;
+    private const int   MAP_H         = 668;
+    private const int   A_THRESHOLD   = 95;                  // alpha threshold to define subZones: set it too low and you have unspawnable areas inside a zone; set it too high and the border regions overlap
+    private const array COLOR_WHITE   = [255, 255, 255];     // rgb
+    private const array COLOR_BLACK   = [  0,   0,   0];     // rgb
+    private const array COLOR_SUBZONE = [  0, 230, 255, 74]; // rgba - note: rgb is 0-255, a is 0-127
 
-    private const AREA_FLAG_DEFAULT_FLOOR_TERRAIN = 0x004;  // Default Dungeon Floor is Terrain
-    private const AREA_FLAG_NO_DEFAULT_FLOOR      = 0x100;  // Don't use Default Dungeon Floor (typically 1)
+    private const int   AREA_FLAG_DEFAULT_FLOOR_TERRAIN = 0x004; // Default Dungeon Floor is Terrain
+    private const int   AREA_FLAG_NO_DEFAULT_FLOOR      = 0x100; // Don't use Default Dungeon Floor (typically 1)
 
-    private const CONTINENTS = [0, 1, 530, 571];            // Map.dbc/id
+    private const array CONTINENTS = [0, 1, 530, 571];      // Map.dbc/id
 
-    private const DEST_DIRS = array(
-        ['static/images/wow/maps/%snormal/',   488, 325],
+    private const array DEST_DIRS = array(
+     // ['static/images/wow/maps/%snormal/',   488, 325],   // deprecated sizes
         ['static/images/wow/maps/%soriginal/',   0,   0],   // 1002, 668
-        ['static/images/wow/maps/%ssmall/',    224, 149],
-        ['static/images/wow/maps/%szoom/',     772, 515]
+     // ['static/images/wow/maps/%ssmall/',    224, 149],
+     // ['static/images/wow/maps/%szoom/',     772, 515]
     );
 
-    private const TILEORDER = array(
+    private const array TILEORDER = array(
         [1,  2,  3,  4],
         [5,  6,  7,  8],
         [9, 10, 11, 12]
     );
 
-    private const MAP_FILE_PATTERN = '/((\w{4})\/interface\/worldmap(?:\/microdungeon\/([^\/]+))?\/([^\/]+)\/)(\4)(?:(\d{1,2})_)?(\d{1,2})\.(?:blp|png)/i';
+    private const string MAP_FILE_PATTERN = '/((\w{4})\/interface\/worldmap(?:\/microdungeon\/([^\/]+))?\/([^\/]+)\/)(\4)(?:(\d{1,2})_)?(\d{1,2})\.(?:blp|png)/i';
 
     // src, resourcePath, localized, [tileOrder], [[dest, destW, destH]]
-    private $genSteps = array(
+    private const array STEPS = array(
         self::M_MAPS     => ['WorldMap/', null, true,  self::TILEORDER, self::DEST_DIRS             ],
         self::M_SPAWNS   => ['WorldMap/', null, true,  self::TILEORDER, [['cache/alphaMaps/', 0, 0]]],
         self::M_SUBZONES => ['WorldMap/', null, true,  self::TILEORDER, self::DEST_DIRS             ]
     );
 
-    private $progress        = 0;
-    private $wmOverlays      = [];
-    private $dmFloorData     = [];
-    private $wmAreas         = [];
-    private $multiLevelZones = [];
-    private $mapFiles        = [];                          // [nameINT][floorIdx][loc][tileIdx] => filePath
-    private $microDungeons   = [];
+    private int   $progress        = 0;
+    private array $wmOverlays      = [];
+    private array $dmFloorData     = [];
+    private array $wmAreas         = [];
+    private array $multiLevelZones = [];
+    private array $mapFiles        = [];                    // [nameINT][floorIdx][loc][tileIdx] => filePath
+    private array $microDungeons   = [];
 
     public function __construct()
     {
         $this->imgPath = CLISetup::$srcDir.$this->imgPath;
         $this->maxExecTime = ini_get('max_execution_time');
+
+        $this->genSteps = self::STEPS;
 
         // init directories
         foreach ($this->genSteps as [, , , , $outInfo])
@@ -356,8 +360,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if ($doSkip == 0xF)
                         continue;
 
-                    $resMap = $this->assembleImage($file, self::TILEORDER, self::MAP_W, self::MAP_H);
-                    if (!$resMap)
+                    if (!($resMap = $this->assembleImage($file, self::TILEORDER, self::MAP_W, self::MAP_H)))
                     {
                         CLI::write(' - could not create image resource for zone '.$zoneId.($nFloors ? ' floor '.$floorIdx : ''), CLI::LOG_ERROR);
                         $this->success = false;
@@ -367,7 +370,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if ($resOverlay && !$floorIdx)
                     {
                         imagecopymerge($resMap, $resOverlay, 0, 0, 0, 0, imagesx($resOverlay), imagesy($resOverlay), 100);
-                        imagedestroy($resOverlay);
+                        unset($resOverlay);
                     }
 
                     // create map
@@ -388,8 +391,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 if ($resMap && isset($this->wmOverlays[$wmaId]) && $this->modeMask & self::M_SUBZONES)
                     $this->buildSubZones($resMap, $wmaId, $loc);
 
-                if ($resMap)
-                    imagedestroy($resMap);
+                unset($resMap);
 
                 // this takes a while; ping mysql just in case
                 DB::Aowow()->selectCell('SELECT 1');
@@ -399,9 +401,9 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     private function prepare() : bool
     {
-        $this->wmOverlays  = DB::Aowow()->select('SELECT *, `worldMapAreaId` AS ARRAY_KEY, `id` AS ARRAY_KEY2 FROM dbc_worldmapoverlay WHERE `textureString` <> ""');
-        $this->wmAreas     = DB::Aowow()->select('SELECT `id`, `mapId`, `areaId`, UPPER(`nameINT`) AS `nameINT`, IF(`areaId`, `areaId`, -`id`) AS ARRAY_KEY FROM dbc_worldmaparea');
-        $this->dmFloorData = DB::Aowow()->select('SELECT IF(`mapId` IN (?a), -`worldMapAreaId`, `mapId`) AS ARRAY_KEY, GROUP_CONCAT(DISTINCT `floor` SEPARATOR " ") AS "0", COUNT(DISTINCT `floor`) AS "1" FROM dbc_dungeonmap WHERE `worldMapAreaId` <> 0 GROUP BY ARRAY_KEY', self::CONTINENTS);
+        $this->wmOverlays  = DB::Aowow()->selectAssoc('SELECT *, `worldMapAreaId` AS ARRAY_KEY, `id` AS ARRAY_KEY2 FROM dbc_worldmapoverlay WHERE `textureString` <> ""');
+        $this->wmAreas     = DB::Aowow()->selectAssoc('SELECT `id`, `mapId`, `areaId`, UPPER(`nameINT`) AS `nameINT`, IF(`areaId`, `areaId`, -`id`) AS ARRAY_KEY FROM dbc_worldmaparea');
+        $this->dmFloorData = DB::Aowow()->selectAssoc('SELECT IF(`mapId` IN %in, -`worldMapAreaId`, `mapId`) AS ARRAY_KEY, GROUP_CONCAT(DISTINCT `floor` SEPARATOR " ") AS "0", COUNT(DISTINCT `floor`) AS "1" FROM dbc_dungeonmap WHERE `worldMapAreaId` <> 0 GROUP BY ARRAY_KEY', self::CONTINENTS);
         if (!$this->wmOverlays || !$this->wmAreas || !$this->dmFloorData)
         {
             CLI::write('[img-maps] - could not read required dbc files: WorldMapArea.dbc ['.count($this->wmAreas ?: []).' entries]; WorldMapOverlay.dbc ['.count($this->wmOverlays ?: []).'] entries; DungeonMap.dbc ['.count($this->dmFloorData ?: []).' entries]', CLI::LOG_ERROR);
@@ -513,6 +515,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         foreach (CLISetup::$locales as $l => $loc)
         {
             // source for mapFiles
+            $mapDestDirs = $this->genSteps[self::M_MAPS][4];
             $mapSrcDir = '';
             if ($this->modeMask & self::M_SPAWNS)
                 $mapSrcDir = $this->genSteps[self::M_SPAWNS][1][$l] ?? '';
@@ -617,7 +620,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if (!($this->modeMask & (self::M_MAPS | self::M_SUBZONES)))
                         continue;
 
-                    foreach (self::DEST_DIRS as $sizeIdx => [$path, $width, $height])
+                    foreach ($mapDestDirs as $sizeIdx => [$path, $width, $height])
                     {
                         $outPaths[$sizeIdx] = sprintf($path, strtolower($loc->json()).DIRECTORY_SEPARATOR) . $outFile . '.jpg';
 
@@ -629,11 +632,10 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     }
 
                     // can't skip map creation if we are to generate subzones later. although they may already exist and get skipped anyway *shrug*
-                    if ($doSkip == 0xF && !($this->modeMask & self::M_SUBZONES))
+                    if ($doSkip == array_reduce(array_keys($mapDestDirs), fn($c, $x) => $c |= (1 << $x)) && !($this->modeMask & self::M_SUBZONES))
                         continue;
 
-                    $resMap = $this->assembleImage($srcFile, self::TILEORDER, self::MAP_W, self::MAP_H);
-                    if (!$resMap)
+                    if (!($resMap = $this->assembleImage($srcFile, self::TILEORDER, self::MAP_W, self::MAP_H)))
                     {
                         CLI::write('[img-maps] - Could not create image resource for '.($nFloors ? 'floor '.$srcFloorIdx : 'base level'), CLI::LOG_ERROR);
                         $this->success = false;
@@ -643,13 +645,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if ($resOverlay && !$nFloors)
                     {
                         imagecopymerge($resMap, $resOverlay, 0, 0, 0, 0, imagesx($resOverlay), imagesy($resOverlay), 100);
-                        imagedestroy($resOverlay);
+                        unset($resOverlay);
                     }
 
                     // create map
                     if ($this->modeMask & self::M_MAPS)
                     {
-                        foreach (self::DEST_DIRS as $sizeIdx => [, $width, $height])
+                        foreach ($mapDestDirs as $sizeIdx => [, $width, $height])
                         {
                             if ($doSkip & (1 << $sizeIdx))
                                 continue;
@@ -664,8 +666,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 if ($resMap && isset($this->wmOverlays[$wmaId]) && $this->modeMask & self::M_SUBZONES)
                     $this->buildSubZones($resMap, $wmaId, $loc);
 
-                if ($resMap)
-                    imagedestroy($resMap);
+                unset($resMap);
 
                 // this takes a while; ping mysql just in case
                 DB::Aowow()->selectCell('SELECT 1');
@@ -714,6 +715,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             if (isset($zoneAreas[$lId][4494]))
                 $zoneAreas[$lId][4494][2] = Lang::maps('floorN', [2]);
 
+            $zoneAreas[$lId] ??= [];
             foreach ($zoneAreas[$lId] as $zoneId => $floorData)
             {
                 $nStrings = count($floorData);
@@ -739,7 +741,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
     }
 
-    private function buildSpawnMap(GdImage $resOverlay, int $zoneId) : void
+    private function buildSpawnMap(\GdImage $resOverlay, int $zoneId) : void
     {
         $outFile = $this->genSteps[self::M_SPAWNS][self::GEN_IDX_DEST_INFO][0][0] . $zoneId . '.png';
 
@@ -769,14 +771,14 @@ CLISetup::registerSetup("build", new class extends SetupScript
             $this->success = false;
     }
 
-    private function buildSubZones(GdImage $resMap, int $wmaId, Locale $loc) : void
+    private function buildSubZones(\GdImage $resMap, int $wmaId, Locale $loc) : void
     {
         foreach ($this->wmOverlays[$wmaId] as &$row)
         {
             $doSkip  = 0x0;
             $outFile = [];
 
-            foreach (self::DEST_DIRS as $sizeIdx => [$path, , ])
+            foreach ($this->genSteps[self::M_SUBZONES][4] as $sizeIdx => [$path, , ])
             {
                 $outFile[$sizeIdx] = sprintf($path, $loc->json() . DIRECTORY_SEPARATOR) . $row['areaTableId'].'.jpg';
                 if (!CLISetup::getOpt('force') && file_exists($outFile[$sizeIdx]))
@@ -786,14 +788,14 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 }
             }
 
-            if ($doSkip == 0xF)
+            if ($doSkip == array_reduce(array_keys($this->genSteps[self::M_SUBZONES][4]), fn($c, $x) => $c |= (1 << $x)))
                 continue;
 
             $subZone = imagecreatetruecolor(self::MAP_W, self::MAP_H);
             imagecopy($subZone, $resMap, 0, 0, 0, 0, imagesx($resMap), imagesy($resMap));
             imagecopy($subZone, $row['maskimage'], $row['x'], $row['y'], 0, 0, imagesx($row['maskimage']), imagesy($row['maskimage']));
 
-            foreach (self::DEST_DIRS as $sizeIdx => [, $width, $height])
+            foreach ($this->genSteps[self::M_SUBZONES][4] as $sizeIdx => [, $width, $height])
             {
                 if ($doSkip & (1 << $sizeIdx))
                     continue;
@@ -802,11 +804,11 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     $this->success = false;
             }
 
-            imagedestroy($subZone);
+            unset($subZone);
         }
     }
 
-    private function generateOverlay(int $wmaId, string $basePath) : ?GdImage
+    private function generateOverlay(int $wmaId, string $basePath) : ?\GdImage
     {
         if (!isset($this->wmOverlays[$wmaId]))
             return null;
@@ -822,8 +824,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 $x = 0;
                 while ($x < $row['w'])
                 {
-                    $img = $this->loadImageFile($basePath . $row['textureString'] . $i, $noSrcFile);
-                    if (!$img)
+                    if (!($img = $this->loadImageFile($basePath . $row['textureString'] . $i, $noSrcFile)))
                     {
                         if ($noSrcFile)
                             CLI::write('[img-maps] - overlay tile ' . $basePath . $row['textureString'] . $i . '.blp missing.', CLI::LOG_ERROR);
@@ -848,7 +849,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                                     imagesetpixel($row['maskimage'], $x + $mx, $y + $my, $row['maskcolor']);
                     }
 
-                    imagedestroy($img);
+                    unset($img);
 
                     $x += 256;
                     $i++;

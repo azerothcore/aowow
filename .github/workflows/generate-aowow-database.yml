@@ -9,7 +9,14 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v4
-      
+
+      - name: setup php
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: gd, mbstring, mysqli, simplexml, fileinfo, intl, gmp
+          tools: composer
+
       - name: "run scripts"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -17,12 +24,12 @@ jobs:
           git clone https://github.com/azerothcore/acore-docker
           cd acore-docker
           docker compose up -d
-
-          cd ../setup/
-
-          bash generate-db.sh
-
           cd ..
+
+          # wait for the worldserver: it writes acore_auth.uptime once the DB import and updates are done
+          timeout 1800 bash -c 'until [ -n "$(mysql -u root -ppassword -P 63306 -h 127.0.0.1 -s -N -e "SELECT 1 FROM acore_auth.uptime LIMIT 1" 2>/dev/null)" ]; do sleep 15; done'
+
+          bash setup/generate-db.sh
 
           revision=`mysql -u root -ppassword -P 63306 -h 127.0.0.1 -s -N -e "SELECT substring_index(substring_index(revision, 'rev. ', -1), '+ 2', 1)  FROM acore_auth.uptime ORDER BY starttime DESC LIMIT 1;"`
           release_name=$(date '+%Y-%m-%d_%H-%M-%S')

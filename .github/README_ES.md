@@ -13,12 +13,16 @@
 
 ## Requisitos
 
-+ Servidor web que ejecuta PHP ≥ 8.0, incluidas las extensiones:
++ Servidor web que ejecuta PHP ≥ 8.4, incluidas las extensiones:
   + SimpleXML
   + GD
   + Mysqli
   + mbString
-+ MySQL ≥ 5.6
+  + fileinfo
+  + intl
+  + GMP (para iniciar sesión con cuentas de AzerothCore)
++ MySQL ≥ 5.7.0 o MariaDB ≥ 10.6.4
++ [Composer](https://getcomposer.org/download/)
 + Las herramientas requieren cmake: consulte los repositorios individuales para obtener información detallada
   + [MPQExtractor](https://github.com/Sarjuuk/MPQExtractor) / [FFmpeg](https://ffmpeg.org/download.html) / [BLPConverter](https://github.com/Sarjuuk/BLPConverter) (opcional)
   + A los usuarios de Windows les puede resultar más fácil utilizar estas alternativas
@@ -29,11 +33,7 @@ El procesamiento de audio puede requerir [lame](https://sourceforge.net/projects
 En Linux (basado en Debian) puede instalar los requisitos con el siguiente comando:
 
 ```
-sudo apt install php-gd php-xml php-mbstring -y
-```
-
-```
-apt install php-gd php-xml php-mbstring -y
+sudo apt install php-gd php-xml php-mbstring php-mysql php-intl php-gmp composer -y
 ```
 
 #### Altamente recomendada
@@ -48,12 +48,15 @@ apt install php-gd php-xml php-mbstring -y
 
 - `git clone https://github.com/azerothcore/aowow.git aowow`
 - `git clone https://github.com/Sarjuuk/MPQExtractor.git MPQExtractor`
+- ejecute `composer install` dentro del directorio de aowow
 
 #### 2. Preparar la base de datos
 
-Asegúrese de que la cuenta que va a utilizar tenga acceso **completo** a la base de datos que AoWoW va a ocupar e idealmente solo acceso de **lectura** a la base de datos mundial a la que va a hacer referencia. Importe `setup/db_structure.sql` a la base de datos de AoWoW `mysql -p {your-db-here} < setup/db_structure.sql`
+Asegúrese de que la cuenta que va a utilizar tenga acceso **completo** a la base de datos que AoWoW va a ocupar e idealmente solo acceso de **lectura** a la base de datos mundial a la que va a hacer referencia. Importe en orden los archivos 01 - 03 de `setup/sql/` a la base de datos de AoWoW, por ejemplo `mysql --default-character-set=utf8mb4 -p {your-db-here} < setup/sql/01-db_structure.sql`. Los cambios de `setup/sql/updates/` se aplican con `php aowow --update` (también forma parte de `php aowow --setup`).
 
-Importe a su base de datos AzerothCore la tabla `spell_learn_spell`, impórtela desde `www-aowow/setup/spell_learn_spell.sql`.
+AoWoW no crea ni modifica ninguna tabla en las bases de datos de AzerothCore.
+
+Para generar toda la base de datos de AoWoW a partir de una base de datos de AzerothCore (como hace el workflow de releases), ejecute `bash setup/generate-db.sh`. Por defecto usa [acore-docker](https://github.com/azerothcore/acore-docker) en `127.0.0.1:63306`; los ajustes que se pueden cambiar están al principio del script.
 
 #### 3. Archivos creados en el servidor
 

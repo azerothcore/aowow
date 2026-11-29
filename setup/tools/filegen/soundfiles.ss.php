@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -9,17 +11,17 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'soundfiles' => [[], CLISetup::ARGV_PARAM, 'Links converted sound files to database and moves them to destination.']
     );
 
-    protected $requiredDirs = ['static/wowsounds/'];
-    protected $setupAfter   = [['sounds'], []];
+    protected array $requiredDirs = ['static/wowsounds/'];
+    protected array $setupAfter   = [['sounds'], []];
 
     public function generate() : bool
     {
         // ALL files
-        $files  = DB::Aowow()->selectCol('SELECT ABS(`id`) AS ARRAY_KEY, CONCAT(`path`, "/", `file`) FROM ?_sounds_files');
+        $files  = DB::Aowow()->selectCol('SELECT ABS(`id`) AS ARRAY_KEY, CONCAT(`path`, "/", `file`) FROM ::sounds_files');
         $nFiles = count($files);
         $qtLen  = strlen($nFiles);
         $sum    = 0;
@@ -44,13 +46,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 {
                     // get your paths straight!
                     $p = CLI::nicePath($filePath, CLISetup::$srcDir, $dir);
-                    $lower_p = CLI::nicePath(strtolower($filePath), CLISetup::$srcDir, $dir);
 
-                    if (!CLISetup::fileExists($p) && !CLISetup::fileExists($lower_p))
+                    if (!CLISetup::fileExists($p))
                         continue;
 
                     // copy over to static/wowsounds/
-                    if (copy($p, 'static/wowsounds/'.$fileId) or copy($lower_p, 'static/wowsounds/'.$fileId))
+                    if (copy($p, 'static/wowsounds/'.$fileId))
                         continue 3;
 
                     $this->success = false;
@@ -62,7 +63,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             CLI::write('[soundfiles]  - did not find file: '.CLI::bold(CLI::nicePath($filePath, CLISetup::$srcDir, '['.implode(',', array_map(fn($x) => $x->json(), CLISetup::$locales)).']')), CLI::LOG_WARN);
             $time->reset();
             // flag as unusable in DB
-            DB::Aowow()->query('UPDATE ?_sounds_files SET `id` = ?d WHERE ABS(`id`) = ?d', -$fileId, $fileId);
+            DB::Aowow()->qry('UPDATE ::sounds_files SET `id` = %i WHERE ABS(`id`) = %i', -$fileId, $fileId);
         }
 
         return $this->success;

@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -11,14 +13,15 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 {
     use TrCustomData;                                       // import custom data from DB
 
-    protected $info = array(
+    protected array $info = array(
         'quests' => [[], CLISetup::ARGV_PARAM, 'Compiles data for type: Quest from dbc and world db.']
     );
 
-    protected $dbcSourceFiles  = ['questxp', 'questfactionreward'];
-    protected $worldDependency = ['quest_template', 'quest_template_addon', 'quest_template_locale', 'game_event', 'game_event_seasonal_questrelation', 'quest_request_items', 'quest_request_items_locale', 'quest_offer_reward', 'quest_offer_reward_locale',  'disables'];
+    protected array $dbcSourceFiles  = ['questxp', 'questfactionreward'];
+    protected array $worldDependency = ['quest_template', 'quest_template_addon', 'quest_template_locale', 'game_event', 'game_event_seasonal_questrelation', 'quest_request_items', 'quest_request_items_locale', 'quest_offer_reward', 'quest_offer_reward_locale',  'disables'];
+    protected array $setupAfter      = [['teamcontributionpoints'], []];
 
-    public function generate(array $ids = []) : bool
+    public function generate() : bool
     {
         $baseQuery =
            'SELECT    q.ID,
@@ -27,14 +30,14 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       MinLevel,
                       IFNULL(qa.MaxLevel, 0),
                       QuestSortID,
-                      QuestSortID AS zoneOrSortBak,                   -- ZoneOrSortBak
-                      QuestInfoID,                                    -- QuestType
+                      QuestSortID AS questSortIdBak,
+                      QuestInfoID,
                       SuggestedGroupNum,
                       TimeAllowed,
                       IFNULL(gesqr.eventEntry, 0) AS eventId,
                       IFNULL(qa.PrevQuestId, 0),
                       IFNULL(qa.NextQuestId, 0),
-                      0 AS BreadcrumbForQuestId, -- IFNULL(qa.BreadcrumbForQuestId, 0),
+                      IFNULL(qa.BreadcrumbForQuestId, 0),
                       IFNULL(qa.ExclusiveGroup, 0),
                       RewardNextQuest,
                       q.Flags,
@@ -43,8 +46,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                           IF(d.entry IS NULL, 0, 134217728) +         -- disabled
                           IF(q.Flags & 16384, 536870912, 0)           -- unavailable
                       ) AS cuFlags,
-                      IFNULL(qa.AllowableClasses, 0),
-                      AllowableRaces,
+                      IFNULL(IF((qa.`AllowableClasses` & 1535) = 1535, 0, qa.`AllowableClasses` & 1535), 0) AS "reqClassMask",
+                      IF((`AllowableRaces` & 1791) = 1791, 0, `AllowableRaces` & 1791) AS "reqRaceMask",
                       IFNULL(qa.RequiredSkillId, 0),      IFNULL(qa.RequiredSkillPoints, 0),
                       RequiredFactionId1,                 RequiredFactionId2,
                       RequiredFactionValue1,              RequiredFactionValue2,
@@ -55,10 +58,11 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       IFNULL(qa.ProvidedItemCount, 0),
                       IFNULL(qa.SourceSpellId, 0),
                       RewardXPDifficulty,                             -- QuestXP.dbc x level
+                      0 AS "RewardXP",
                       RewardMoney,
-                      0 AS RewardBonusMoney,
+                      0 AS RewardBonusMoney,                          -- AC: no RewardBonusMoney
                       RewardDisplaySpell,                 RewardSpell,
-                      RewardHonor * 124 * RewardKillHonor,            -- alt calculation in QuestDef.cpp -> Quest::CalculateHonorGain(playerLevel)
+                      CAST(RewardHonor + (%f * RewardKillHonor) AS UNSIGNED),
                       IFNULL(qa.RewardMailTemplateId, 0), IFNULL(qa.RewardMailDelay, 0),
                       RewardTitle,
                       RewardTalents,
@@ -73,13 +77,13 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       IF (RewardFactionOverride3 <> 0, RewardFactionOverride3 / 100, RewardFactionValue3),
                       IF (RewardFactionOverride4 <> 0, RewardFactionOverride4 / 100, RewardFactionValue4),
                       IF (RewardFactionOverride5 <> 0, RewardFactionOverride5 / 100, RewardFactionValue5),
-                      q.LogTitle,                         IFNULL(qtl2.Title, ""),              IFNULL(qtl3.Title, ""),              IFNULL(qtl4.Title, ""),              IFNULL(qtl6.Title, ""),              IFNULL(qtl8.Title, ""),
-                      q.LogDescription,                   IFNULL(qtl2.Objectives, ""),         IFNULL(qtl3.Objectives, ""),         IFNULL(qtl4.Objectives, ""),         IFNULL(qtl6.Objectives, ""),         IFNULL(qtl8.Objectives, ""),
-                      q.QuestDescription,                 IFNULL(qtl2.Details, ""),            IFNULL(qtl3.Details, ""),            IFNULL(qtl4.Details, ""),            IFNULL(qtl6.Details, ""),            IFNULL(qtl8.Details, ""),
-                      q.AreaDescription,                  IFNULL(qtl2.EndText, ""),            IFNULL(qtl3.EndText, ""),            IFNULL(qtl4.EndText, ""),            IFNULL(qtl6.EndText, ""),            IFNULL(qtl8.EndText, ""),
+                      q.LogTitle,                         IFNULL(qtl2.Title, ""),           IFNULL(qtl3.Title, ""),           IFNULL(qtl4.Title, ""),           IFNULL(qtl6.Title, ""),           IFNULL(qtl8.Title, ""),
+                      q.LogDescription,                   IFNULL(qtl2.Objectives, ""),     IFNULL(qtl3.Objectives, ""),     IFNULL(qtl4.Objectives, ""),     IFNULL(qtl6.Objectives, ""),     IFNULL(qtl8.Objectives, ""),
+                      q.QuestDescription,                 IFNULL(qtl2.Details, ""),   IFNULL(qtl3.Details, ""),   IFNULL(qtl4.Details, ""),   IFNULL(qtl6.Details, ""),   IFNULL(qtl8.Details, ""),
+                      q.AreaDescription,                  IFNULL(qtl2.EndText, ""),    IFNULL(qtl3.EndText, ""),    IFNULL(qtl4.EndText, ""),    IFNULL(qtl6.EndText, ""),    IFNULL(qtl8.EndText, ""),
                       IFNULL(qor.RewardText, ""),         IFNULL(qorl2.RewardText, ""),        IFNULL(qorl3.RewardText, ""),        IFNULL(qorl4.RewardText, ""),        IFNULL(qorl6.RewardText, ""),        IFNULL(qorl8.RewardText, ""),
                       IFNULL(qri.CompletionText, ""),     IFNULL(qril2.CompletionText, ""),    IFNULL(qril3.CompletionText, ""),    IFNULL(qril4.CompletionText, ""),    IFNULL(qril6.CompletionText, ""),    IFNULL(qril8.CompletionText, ""),
-                      q.QuestCompletionLog,               IFNULL(qtl2.CompletedText, ""),      IFNULL(qtl3.CompletedText, ""),      IFNULL(qtl4.CompletedText, ""),      IFNULL(qtl6.CompletedText, ""),      IFNULL(qtl8.CompletedText, ""),
+                      q.QuestCompletionLog,               IFNULL(qtl2.CompletedText, ""), IFNULL(qtl3.CompletedText, ""), IFNULL(qtl4.CompletedText, ""), IFNULL(qtl6.CompletedText, ""), IFNULL(qtl8.CompletedText, ""),
                       RequiredNpcOrGo1,                   RequiredNpcOrGo2,                    RequiredNpcOrGo3,                    RequiredNpcOrGo4,
                       RequiredNpcOrGoCount1,              RequiredNpcOrGoCount2,               RequiredNpcOrGoCount3,               RequiredNpcOrGoCount4,
                       ItemDrop1,                          ItemDrop2,                           ItemDrop3,                           ItemDrop4,
@@ -111,18 +115,19 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             LEFT JOIN quest_template_addon qa ON q.ID = qa.ID
             LEFT JOIN game_event_seasonal_questrelation gesqr ON gesqr.questId = q.ID
             LEFT JOIN disables d ON d.entry = q.ID AND d.sourceType = 1
-          { WHERE     q.Id IN (?a) }
-            LIMIT     ?d, ?d';
+            LIMIT     %i, %i';
+
+        DB::Aowow()->qry('TRUNCATE ::quests');
 
         $i = 0;
-        DB::Aowow()->query('TRUNCATE ?_quests');
-        while ($quests = DB::World()->select($baseQuery, $ids ?: DBSIMPLE_SKIP, CLISetup::SQL_BATCH * $i, CLISetup::SQL_BATCH))
+        while ($quests = DB::World()->selectAssoc($baseQuery, Game::getHonorPerKill(), CLISetup::SQL_BATCH * $i, CLISetup::SQL_BATCH))
         {
             CLI::write(' * batch #' . ++$i . ' (' . count($quests) . ')', CLI::LOG_BLANK, true, true);
 
             foreach ($quests as $quest)
-                DB::Aowow()->query('INSERT INTO ?_quests VALUES (?a)', array_values($quest));
+                DB::Aowow()->qry('INSERT INTO ::quests VALUES %l', $quest);
         }
+
 
         /*
             just some random thoughts here ..
@@ -132,36 +137,69 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             same with QUEST_FLAG_UNAVAILABLE => CUSTOM_EXCLUDE_FOR_LISTVIEW
         */
 
-        // unpack XP-reward
-        DB::Aowow()->query(
-           'UPDATE ?_quests q, dbc_questxp xp
-            SET    rewardXP = (CASE rewardXP
-                       WHEN 0 THEN xp.Field1 WHEN 1 THEN xp.Field2 WHEN 2 THEN xp.Field3 WHEN 3 THEN xp.Field4 WHEN 4 THEN xp.Field5
-                       WHEN 5 THEN xp.Field6 WHEN 6 THEN xp.Field7 WHEN 7 THEN xp.Field8 WHEN 8 THEN xp.Field9 WHEN 9 THEN xp.Field10
+
+        CLI::write(' * unpacking XP rewards (1/4)', CLI::LOG_BLANK, true, true);
+
+        // for scaling quest rewards (level < 0)
+        (new DBCReader('questxp', ['temporary' => false, 'tableName' => 'aowow_questxp']))->readFile();
+
+        // for static lookups
+        DB::Aowow()->qry(
+           'UPDATE ::quests q, ::questxp xp
+            SET    `rewardXP` = (CASE `rewardXPId`
+                       WHEN 0 THEN xp.`Field1` WHEN 1 THEN xp.`Field2` WHEN 2 THEN xp.`Field3` WHEN 3 THEN xp.`Field4` WHEN 4 THEN xp.`Field5`
+                       WHEN 5 THEN xp.`Field6` WHEN 6 THEN xp.`Field7` WHEN 7 THEN xp.`Field8` WHEN 8 THEN xp.`Field9` WHEN 9 THEN xp.`Field10`
                        ELSE 0 END)
-            WHERE  xp.id = q.level { AND q.id IN (?a) }',
-            $ids ?: DBSIMPLE_SKIP
+            WHERE  xp.`id` = IF (q.`level` < 0, %i, q.`level`)',
+            MAX_LEVEL
         );
 
-        // unpack Rep-rewards
+
+        CLI::write(' * unpacking reputation gains (2/4)', CLI::LOG_BLANK, true, true);
+
         for ($i = 1; $i < 6; $i++)
-            DB::Aowow()->query(
-               'UPDATE    ?_quests q
-                LEFT JOIN dbc_questfactionreward rep ON rep.id = IF(rewardFactionValue?d > 0, 1, 2)
-                SET       rewardFactionValue?d = (CASE ABS(rewardFactionValue?d)
-                              WHEN 0 THEN rep.Field1 WHEN 1 THEN rep.Field2 WHEN 2 THEN rep.Field3 WHEN 3 THEN rep.Field4 WHEN 4 THEN rep.Field5
-                              WHEN 5 THEN rep.Field6 WHEN 6 THEN rep.Field7 WHEN 7 THEN rep.Field8 WHEN 8 THEN rep.Field9 WHEN 9 THEN rep.Field10
+            DB::Aowow()->qry(
+               'UPDATE    ::quests q
+                LEFT JOIN dbc_questfactionreward rep ON rep.`id` = IF(rewardFactionValue%i > 0, 1, 2)
+                SET       rewardFactionValue%i = (CASE ABS(rewardFactionValue%i)
+                              WHEN 0 THEN rep.`Field1` WHEN 1 THEN rep.`Field2` WHEN 2 THEN rep.`Field3` WHEN 3 THEN rep.`Field4` WHEN 4 THEN rep.`Field5`
+                              WHEN 5 THEN rep.`Field6` WHEN 6 THEN rep.`Field7` WHEN 7 THEN rep.`Field8` WHEN 8 THEN rep.`Field9` WHEN 9 THEN rep.`Field10`
                               ELSE 0 END)
-                WHERE     ABS(rewardFactionValue?d) BETWEEN 1 AND 10 { AND q.id IN (?a) }',
+                WHERE     ABS(rewardFactionValue%i) BETWEEN 1 AND 10',
                 $i, $i, $i, $i,
-                $ids ?: DBSIMPLE_SKIP
             );
 
-        foreach (Game::$questSortFix as $child => $parent)
-            DB::Aowow()->query('UPDATE ?_quests SET zoneOrSort = ?d WHERE zoneOrSortBak = ?d', $parent, $child);
 
-         // move quests linked to holidays into appropirate quests-sorts. create dummy sorts as needed
-        $eventSet = DB::World()->selectCol('SELECT holiday AS ARRAY_KEY, eventEntry FROM game_event WHERE holiday <> 0');
+        CLI::write(' * flagging quests series (3/4)', CLI::LOG_BLANK, true, true);
+
+        DB::Aowow()->qry(
+           'UPDATE    ::quests q
+            LEFT JOIN ::quests q2 ON q2.`NextQuestIdChain` = q.id
+            SET       q.`cuFlags` = q.`cuFlags` | %i
+            WHERE     q.`NextQuestIdChain` > 0 AND q2.`id` IS NULL',
+            QUEST_CU_FIRST_SERIES | QUEST_CU_PART_OF_SERIES
+        );
+
+        DB::Aowow()->qry(
+           'UPDATE ::quests q
+            JOIN   ::quests q2 ON q2.`NextQuestIdChain` = q.id
+            SET    q.`cuFlags` = q.`cuFlags` | %i
+            WHERE  q.`NextQuestIdChain` = 0',
+            QUEST_CU_LAST_SERIES | QUEST_CU_PART_OF_SERIES
+        );
+
+        DB::Aowow()->qry('UPDATE ::quests SET `cuFlags` = `cuFlags` | %i WHERE `NextQuestIdChain` > 0', QUEST_CU_PART_OF_SERIES);
+
+
+        CLI::write(' * applying fixes (4/4)', CLI::LOG_BLANK, true, true);
+
+        // fix questSorts for instance quests
+        foreach (Game::$questSortFix as $child => $parent)
+            DB::Aowow()->qry('UPDATE ::quests SET `questSortId` = %i WHERE `questSortIdBak` = %i', $parent, $child);
+
+
+        // move quests linked to holidays into appropirate quests-sorts. create dummy sorts as needed
+        $eventSet = DB::World()->selectCol('SELECT `holiday` AS ARRAY_KEY, `eventEntry` FROM game_event WHERE `holiday` <> 0');
         $holidaySorts = array(
             141 => -1001,   181 => -374,    201 => -1002,   // Winter Veil      Noblegarden     Childrens Week
             321 => -1005,   324 => -1003,   404 => -375,    // Harvest Fest.    Hallows End     Pilgrims Bounty
@@ -171,17 +209,20 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
         foreach ($holidaySorts as $hId => $sort)
             if (!empty($eventSet[$hId]))
-                DB::Aowow()->query('UPDATE ?_quests SET zoneOrSort = ?d WHERE eventId = ?d{ AND id IN (?a)}', $sort, $eventSet[$hId], $ids ?: DBSIMPLE_SKIP);
+                DB::Aowow()->qry('UPDATE ::quests SET `questSortId` = %i WHERE `eventId` = %i', $sort, $eventSet[$hId]);
+
 
         // 'special' special cases
         // fishing quests to stranglethorn extravaganza
-        DB::Aowow()->query('UPDATE ?_quests SET zoneOrSort = ?d WHERE id IN (?a){ AND id IN (?a)}',  -101, [8228, 8229], $ids ?: DBSIMPLE_SKIP);
+        DB::Aowow()->qry('UPDATE ::quests SET `questSortId` = %i WHERE `id` IN %in',  -101, [8228, 8229]);
         // dungeon quests to Misc/Dungeon Finder
-        DB::Aowow()->query('UPDATE ?_quests SET zoneOrSort = ?d WHERE (specialFlags & ?d OR id IN (?a)){ AND id IN (?a)}', -1010, QUEST_FLAG_SPECIAL_DUNGEON_FINDER, [24789, 24791, 24923], $ids ?: DBSIMPLE_SKIP);
+        DB::Aowow()->qry('UPDATE ::quests SET `questSortId` = %i WHERE (`specialFlags` & %i OR `id` IN %in)', -1010, QUEST_FLAG_SPECIAL_DUNGEON_FINDER, [24789, 24791, 24923]);
 
-        DB::Aowow()->query(
-           'UPDATE ?_quests
-            SET    `cuFlags` = `cuFlags` | ?d
+
+        // flag internal/unsued quests as unsearchable
+        DB::Aowow()->qry(
+           'UPDATE ::quests
+            SET    `cuFlags` = `cuFlags` | %i
             WHERE  `name_loc0` LIKE "%<%" OR `name_loc0` LIKE "%[%" OR
                    `name_loc0` LIKE "%deprecated%" OR
                    `name_loc0` LIKE "%unused%" OR

@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -9,7 +11,7 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'profiler'      => [[   ], CLISetup::ARGV_PARAM,    'Generates data dumps and completion exclusion filters for the profiler tool.'],
         'quests'        => [['1'], CLISetup::ARGV_OPTIONAL, '...available quests by category'],
         'titles'        => [['2'], CLISetup::ARGV_OPTIONAL, '...available titles by gender'],
@@ -21,14 +23,14 @@ CLISetup::registerSetup("build", new class extends SetupScript
         'quickexcludes' => [['9'], CLISetup::ARGV_OPTIONAL, '...unobtainable items, mutually exclusive recipes, factions, etc.'],
     );
 
-    protected $localized       = true;
-    protected $requiredDirs    = ['datasets/'];
-    protected $worldDependency = ['player_factionchange_spells', 'conditions'];
-    protected $setupAfter      = [['quests', 'quests_startend', 'items', 'currencies', 'titles', 'spell', 'factions', 'achievement'], []];
+    protected bool  $localized       = true;
+    protected array $requiredDirs    = ['datasets/'];
+    protected array $worldDependency = ['player_factionchange_spells', 'conditions'];
+    protected array $setupAfter      = [['quests', 'quests_startend', 'items', 'currencies', 'titles', 'spell', 'factions', 'achievement'], []];
 
-    private $spellFactions = [];
-    private $exclusions    = [];
-    private $opts          = [];
+    private array $spellFactions = [];
+    private array $exclusions    = [];
+    private array $opts          = [];
 
     public function generate() : bool
     {
@@ -54,19 +56,18 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $questorder = [];
         $questtotal = [];
         $condition  = [
-            Cfg::get('SQL_LIMIT_NONE'),
-            'AND',
+            DB::AND,
             [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW | CUSTOM_UNAVAILABLE | CUSTOM_DISABLED, '&'], 0],
-            [['flags', QUEST_FLAG_DAILY | QUEST_FLAG_WEEKLY | QUEST_FLAG_REPEATABLE | QUEST_FLAG_AUTO_REWARDED, '&'], 0],
+            [['flags', QUEST_FLAG_DAILY | QUEST_FLAG_WEEKLY | QUEST_FLAG_TRACKING, '&'], 0],
             [['specialFlags', QUEST_FLAG_SPECIAL_REPEATABLE | QUEST_FLAG_SPECIAL_DUNGEON_FINDER | QUEST_FLAG_SPECIAL_MONTHLY, '&'], 0]
         ];
 
-        foreach (Game::$questClasses as $cat2 => $cat)
+        foreach (Game::QUEST_CLASSES as $cat2 => $cat)
         {
             if ($cat2 < 0)
                 continue;
 
-            $cond = array_merge($condition, [['zoneOrSort', $cat]]);
+            $cond = array_merge($condition, [['questSortId', $cat]]);
             $questz = new QuestList($cond);
             if ($questz->error)
                 continue;
@@ -123,11 +124,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     private function titles(): void
     {
-        $condition = array(
-            Cfg::get('SQL_LIMIT_NONE'),
-            [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0],
-        );
-        $titlez = new TitleList($condition);
+        $titlez = new TitleList(array([['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0]));
 
         // get titles for exclusion
         foreach ($titlez->iterate() as $id => $__)
@@ -159,14 +156,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
     private function mounts() : void
     {
         $condition = array(
-            Cfg::get('SQL_LIMIT_NONE'),
             [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0],
             ['typeCat', -5],
-            ['castTime', 0, '!']
+            ['castTimeId', 0, '!']
         );
         $mountz = new SpellList($condition);
 
-        $conditionSet = DB::World()->selectCol('SELECT `SourceEntry` AS ARRAY_KEY, `ConditionValue1` FROM conditions WHERE `SourceTypeOrReferenceId` = ?d AND `ConditionTypeOrReference` = ?d AND `SourceEntry` IN (?a)', Conditions::SRC_SPELL, Conditions::SKILL, $mountz->getFoundIDs());
+        $conditionSet = DB::World()->selectCol('SELECT `SourceEntry` AS ARRAY_KEY, `ConditionValue1` FROM conditions WHERE `SourceTypeOrReferenceId` = %i AND `ConditionTypeOrReference` = %i AND `SourceEntry` IN %in', Conditions::SRC_SPELL, Conditions::SKILL, $mountz->getFoundIDs());
 
         // get mounts for exclusion
         foreach ($conditionSet as $mount => $skill)
@@ -184,7 +180,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             Lang::load($loc);
 
             $buff = "var _ = g_spells;\n";
-            foreach ($mountz->getListviewData(ITEMINFO_MODEL) as $id => $data)
+            foreach ($mountz->getListviewData(LISTVIEWINFO_MODEL) as $id => $data)
             {
                 // two cases where the spell is unrestricted but the castitem has class restriction (too lazy to formulate ruleset)
                 if ($id == 66906)                       // Argent Charger
@@ -208,12 +204,11 @@ CLISetup::registerSetup("build", new class extends SetupScript
     private function companions() : void
     {
         $condition = array(
-            Cfg::get('SQL_LIMIT_NONE'),
             [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0],
             ['typeCat', -6]
         );
         $companionz = new SpellList($condition);
-        $legit      = DB::Aowow()->selectCol('SELECT `spellId2` FROM ?_items WHERE `class` = ?d AND `subClass` = ?d AND `spellId1` IN (?a) AND `spellId2` IN (?a)', ITEM_CLASS_MISC, 2, LEARN_SPELLS, $companionz->getFoundIDs());
+        $legit      = DB::Aowow()->selectCol('SELECT `spellId2` FROM ::items WHERE `class` = %i AND `subClass` = %i AND `spellId1` IN %in AND `spellId2` IN %in', ITEM_CLASS_MISC, 2, LEARN_SPELLS, $companionz->getFoundIDs());
 
         foreach ($companionz->iterate() as $id => $_)
             if (!$companionz->getSources())
@@ -226,7 +221,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             Lang::load($loc);
 
             $buff = "var _ = g_spells;\n";
-            foreach ($companionz->getListviewData(ITEMINFO_MODEL) as $id => $data)
+            foreach ($companionz->getListviewData(LISTVIEWINFO_MODEL) as $id => $data)
             {
                 if (!in_array($id, $legit))
                     continue;
@@ -244,11 +239,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     private function factions() : void
     {
-        $condition = array(
-            Cfg::get('SQL_LIMIT_NONE'),
-            [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0]
-        );
-        $factionz = new FactionList($condition);
+        $factionz = new FactionList(array([['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0]));
 
         foreach (CLISetup::$locales as $loc)
         {
@@ -277,13 +268,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
         );
 
         $baseCnd = array(
-            Cfg::get('SQL_LIMIT_NONE'),
             [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0],
             //                                                                                          Inscryption                                                            Engineering
             ['effect1Id', [SPELL_EFFECT_APPLY_AURA, SPELL_EFFECT_TRADE_SKILL, SPELL_EFFECT_PROSPECTING, SPELL_EFFECT_OPEN_LOCK, SPELL_EFFECT_MILLING, SPELL_EFFECT_DISENCHANT, SPELL_EFFECT_SUMMON, SPELL_EFFECT_SKINNING], '!'],
             // not the skill itself
             ['effect2Id', [SPELL_EFFECT_SKILL, SPELL_EFFECT_PROFICIENCY], '!'],
-            ['OR', ['typeCat', 9], ['typeCat', 11]]
+            [DB::OR, ['typeCat', 9], ['typeCat', 11]]
         );
 
         foreach ($skills as $s)
@@ -338,9 +328,8 @@ CLISetup::registerSetup("build", new class extends SetupScript
     private function achievements() : void
     {
         $condition = array(
-            Cfg::get('SQL_LIMIT_NONE'),
             [['cuFlags', CUSTOM_EXCLUDE_FOR_LISTVIEW, '&'], 0],
-            [['flags', 1, '&'], 0],                     // no statistics
+            [['flags', 1, '&'], 0],                         // no statistics
         );
         $achievez = new AchievementList($condition);
 
@@ -352,10 +341,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
             $sumPoints = 0;
             $buff      = "var _ = g_achievements;\n";
-            foreach ($achievez->getListviewData(ACHIEVEMENTINFO_PROFILE) as $id => $data)
+            foreach ($achievez->getListviewData(LISTVIEWINFO_DATASET) as $id => $data)
             {
-                $sumPoints += $data['points'];
-                $buff      .= '_['.$id.'] = '.Util::toJSON($data).";\n";
+                if ($data['side'] & SIDE_ALLIANCE)          // both sides have the same point total
+                    $sumPoints += $data['points'];
+
+                $buff .= '_['.$id.'] = '.Util::toJSON($data).";\n";
             }
 
             // categories to sort by
@@ -373,21 +364,21 @@ CLISetup::registerSetup("build", new class extends SetupScript
         set_time_limit(2);
 
         CLI::write('[profiler] applying '.count($this->exclusions).' baseline exclusions');
-        DB::Aowow()->query('DELETE FROM ?_profiler_excludes WHERE `comment` = ""');
+        DB::Aowow()->qry('DELETE FROM ::profiler_excludes WHERE `comment` = ""');
 
         foreach ($this->exclusions as $ex)
-            DB::Aowow()->query('REPLACE INTO ?_profiler_excludes (?#) VALUES (?a)', array_keys($ex), array_values($ex));
+            DB::Aowow()->qry('REPLACE INTO ::profiler_excludes %v', $ex);
 
         // excludes; type => [excludeGroupBit => [typeIds]]
         $excludes = [];
 
-        $exData = DB::Aowow()->selectCol('SELECT `type` AS ARRAY_KEY, `typeId` AS ARRAY_KEY2, `groups` FROM ?_profiler_excludes');
+        $exData = DB::Aowow()->selectCol('SELECT `type` AS ARRAY_KEY, `typeId` AS ARRAY_KEY2, `groups` FROM ::profiler_excludes');
         for ($i = 0; (1 << $i) < PR_EXCLUDE_GROUP_ANY; $i++)
             foreach ($exData as $type => $data)
                 if ($ids = array_keys(array_filter($data, fn($x) => $x & (1 << $i))))
                     $excludes[$type][$i + 1] = $ids;
 
-        $buff = "g_excludes = ".Util::toJSON($excludes ?: (new StdClass)).";\n";
+        $buff = "g_excludes = ".Util::toJSON($excludes ?: (new \StdClass)).";\n";
 
         if (!CLISetup::writeFile('datasets/quick-excludes', $buff))
             $this->success = false;

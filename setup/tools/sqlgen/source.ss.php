@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -9,40 +11,67 @@ if (!CLI)
 
 CLISetup::registerSetup("sql", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'source' => [[], CLISetup::ARGV_PARAM, 'Compiles source data for type: Item, Spell & Titles from dbc and world db.']
     );
 
-    protected $dbcSourceFiles  = ['charstartoutfit', 'talent', 'spell', 'skilllineability', 'itemextendedcost', 'lock'];
-    protected $worldDependency    = ['playercreateinfo_skills', 'playercreateinfo_item', 'skill_discovery_template', 'achievement_reward', 'skill_perfect_item_template', 'item_template', 'gameobject_template', 'quest_template', 'quest_template_addon', 'creature_template', 'creature', 'creature_default_trainer', 'trainer_spell', 'npc_vendor', 'game_event_npc_vendor', 'reference_loot_template', 'item_loot_template', 'creature_loot_template', 'gameobject_loot_template', 'mail_loot_template', 'disenchant_loot_template', 'fishing_loot_template', 'skinning_loot_template', 'milling_loot_template', 'prospecting_loot_template', 'pickpocketing_loot_template'];
+    protected array $dbcSourceFiles  = ['charstartoutfit', 'talent', 'spell', 'skilllineability', 'itemextendedcost', 'lock'];
+    protected array $worldDependency = ['playercreateinfo_skills', 'playercreateinfo_item', 'skill_discovery_template', 'achievement_reward', 'skill_perfect_item_template', 'item_template', 'gameobject_template', 'quest_template', 'quest_template_addon', 'creature_template', 'creature', 'creature_default_trainer', 'trainer_spell', 'npc_vendor', 'game_event_npc_vendor', 'reference_loot_template', 'item_loot_template', 'creature_loot_template', 'gameobject_loot_template', 'mail_loot_template', 'disenchant_loot_template', 'fishing_loot_template', 'skinning_loot_template', 'milling_loot_template', 'prospecting_loot_template', 'pickpocketing_loot_template'];
+    protected array $setupAfter      = [['spell', 'achievement', 'items', 'itemset', 'spawns', 'creature', 'zones', 'titles'], []];
 
-    protected $setupAfter      = [['spell', 'achievement', 'items', 'itemset', 'spawns', 'creature', 'zones', 'titles'], []];
+    private array $srcBuffer = [];
+    private array $refLoot   = [];
+    private array $dummyNPCs = [];
+    private array $dummyGOs  = [];
+    private array $disables  = [];
 
-    private $srcBuffer = [];
-    private $refLoot   = [];
-    private $dummyNPCs = [];
+    private const array PVP_MONEY        = [26045, 24581, 24579, 43589, 37836]; // Nagrand, Hellfire Pen. H, Hellfire Pen. A, Wintergrasp, Grizzly Hills
+    private const int   COMMON_THRESHOLD = 30;              // if an item has more than X sources it gets filtered by default in loot listviews; ancient WH versions have chance < 1% instead of checking for commonloot property.
+                                                            // but that would include the super rare vanity pet drops etc, so.. idk? Make it depend of item class and/or quality? That sounds like pain. :<
+    private const array FAKE_CHESTS      = array(           // special cases where multiple chests share the same loot and are spawned for the same encounter
+        // icc - gunship armory                             // if we process it like normal the contained items show up as zone drop because technically they have multiple sources. So lets avoid that!
+        201873 => 202178,                                   // A -> H
+        201874 => 202180,
+        201872 => 202177,
+        201875 => 202179,
+        // ulduar freya's gift - point +1 and +2 hardmode chests to max chest
+        194329 => 194331,                                   // 25
+        194330 => 194331,
+        194325 => 194327,                                   // 10
+        194326 => 194327
+    );
 
-    private const PVP_MONEY        = [26045, 24581, 24579, 43589, 37836]; // Nagrand, Hellfire Pen. H, Hellfire Pen. A, Wintergrasp, Grizzly Hills
-    private const COMMON_THRESHOLD = 100;
-
-    public function generate(array $ids = []) : bool
+    public function generate() : bool
     {
         /*********************************/
         /* resolve difficulty dummy NPCS */
         /*********************************/
 
-        $this->dummyNPCs = DB::Aowow()->select(
-           'SELECT difficultyEntry1 AS ARRAY_KEY, 2 AS "0", `id` AS "1" FROM ?_creature WHERE difficultyEntry1 > 0 UNION
-            SELECT difficultyEntry2 AS ARRAY_KEY, 4 AS "0", `id` AS "1" FROM ?_creature WHERE difficultyEntry2 > 0 UNION
-            SELECT difficultyEntry3 AS ARRAY_KEY, 8 AS "0", `id` AS "1" FROM ?_creature WHERE difficultyEntry3 > 0'
+        $this->dummyNPCs = DB::Aowow()->selectAssoc(
+           'SELECT `difficultyEntry1` AS ARRAY_KEY, 2 AS "0", `id` AS "1" FROM ::creature WHERE `difficultyEntry1` > 0 UNION
+            SELECT `difficultyEntry2` AS ARRAY_KEY, 4 AS "0", `id` AS "1" FROM ::creature WHERE `difficultyEntry2` > 0 UNION
+            SELECT `difficultyEntry3` AS ARRAY_KEY, 8 AS "0", `id` AS "1" FROM ::creature WHERE `difficultyEntry3` > 0'
         );
-        // todo: do the same for GOs
+
+        $this->dummyGOs = DB::Aowow()->selectAssoc(
+           'SELECT `normal10` AS ARRAY_KEY, 1 AS "0", `normal10` AS "1", `mapType` AS "2" FROM ::objectdifficulty WHERE `normal10` > 0 UNION
+            SELECT `normal25` AS ARRAY_KEY, 2 AS "0", `normal10` AS "1", `mapType` AS "2" FROM ::objectdifficulty WHERE `normal25` > 0 UNION
+            SELECT `heroic10` AS ARRAY_KEY, 4 AS "0", `normal10` AS "1", `mapType` AS "2" FROM ::objectdifficulty WHERE `heroic10` > 0 UNION
+            SELECT `heroic25` AS ARRAY_KEY, 8 AS "0", `normal10` AS "1", `mapType` AS "2" FROM ::objectdifficulty WHERE `heroic25` > 0'
+        );
+
+        $this->disables = DB::World()->selectCol(
+           'SELECT IF(`sourceType`, %i, %i) AS ARRAY_KEY, `entry` AS ARRAY_KEY2, `entry`
+            FROM  disables
+            WHERE (`sourceType` = 0 AND (`flags` & 0xF)) OR `sourceType` = 1',
+            Type::QUEST, Type::SPELL
+        );
 
         CLI::write('[source] - resolving ref-loot tree', CLI::LOG_BLANK, true, true);
-        $this->refLoot = DB::World()->select(
-           'SELECT    rlt.Entry AS ARRAY_KEY, IF(Reference, -Reference, Item) AS ARRAY_KEY2, it.entry, it.class, it.subclass, it.spellid_1, it.spelltrigger_1, it.spellid_2, it.spelltrigger_2
+        $this->refLoot = DB::World()->selectAssoc(
+           'SELECT    rlt.`Entry` AS ARRAY_KEY, IF(`Reference`, -`Reference`, `Item`) AS ARRAY_KEY2, it.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
             FROM      reference_loot_template rlt
-            LEFT JOIN item_template it ON rlt.Reference = 0 AND rlt.Item = it.entry
+            LEFT JOIN item_template it ON rlt.`Reference` = 0 AND rlt.`Item` = it.`entry`
             GROUP BY  ARRAY_KEY, ARRAY_KEY2'
         );
 
@@ -52,7 +81,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             $hasChanged = false;
             foreach ($this->refLoot as $entry => $refData)
             {
-                foreach ($refData as $itemOrRef => $data)
+                foreach ($refData as $itemOrRef => $_)
                 {
                     if ($itemOrRef > 0)
                         continue;
@@ -69,13 +98,13 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             }
         }
 
-        DB::Aowow()->query('TRUNCATE ?_source');
+        DB::Aowow()->qry('TRUNCATE ::source');
 
         /***************************/
         /* Item & inherited Spells */
         /***************************/
 
-        CLI::write('[source] - Items & Spells [inherited]');
+        CLI::write('[source] - Items & inherited Spells');
         # also everything from items that teach spells, is src of spell
 
         $this->itemCrafted();                               #  1: Crafted      #
@@ -99,7 +128,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         /* Spell */
         /*********/
 
-        CLI::write('[source] - Spells [original]');
+        CLI::write('[source] - Spells');
 
         $this->spellQuest();                                #  4: Quest     #
         $this->spellTrainer();                              #  6: Trainer   #
@@ -126,23 +155,27 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         $this->itemset();                                   # Meta category .. inherit from items #
 
 
-        $t = new Timer(500);
+        $d = new Timer(500);
         foreach ($this->srcBuffer as $type => $data)
         {
             $j    = 0;
             $rows = [];
             $sum  = count($data);
-            foreach ($data as $d)
+            foreach ($data as [$t, $ti, $mt, $mti, $mz, $mFlags, $modes, $sumSources])
             {
-                $rows[++$j] = array_slice($d, 0, 6);
-                for ($i = 1; $i < 25; $i++)
-                    $rows[$j][] = $d[6][$i] ?? 0;
+                // can only ever be either/or .. unset if both
+                if (($mFlags & (SRC_FLAG_RAID_DROP | SRC_FLAG_DUNGEON_DROP)) == (SRC_FLAG_RAID_DROP | SRC_FLAG_DUNGEON_DROP))
+                    $mFlags &= ~(SRC_FLAG_RAID_DROP | SRC_FLAG_DUNGEON_DROP);
 
-                if ($d[7] > self::COMMON_THRESHOLD)
+                $rows[++$j] = [$t, $ti, $mt, $mti, $mz, $mFlags];
+                for ($i = 1; $i < 25; $i++)
+                    $rows[$j][] = $modes[$i] ?? 0;
+
+                if ($sumSources > self::COMMON_THRESHOLD)
                     $rows[$j][5] |= SRC_FLAG_COMMON;
 
-                if ($t->update())
-                    CLI::write('[source] - Inserting... (['.$type.'] '.$j.' / '.$sum.')', CLI::LOG_BLANK, true, true);
+                if ($d->update())
+                    CLI::write('[source] - Inserting... (['.Type::getFileString($type).'] '.$j.' / '.$sum.')', CLI::LOG_BLANK, true, true);
 
                 if (!($j % 300))
                     $this->insert($rows);
@@ -154,14 +187,33 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
         CLI::write('[source] - Inserting... (done)');
 
-        // flagging aowow_items for source (note: this is not exact! creatures dropping items may not be spawnd, quests granting items may be disabled)
-        DB::Aowow()->query('UPDATE ?_items SET `cuFlags` = `cuFlags` & ?d', ~CUSTOM_UNAVAILABLE);
-        DB::Aowow()->query('UPDATE ?_items i LEFT JOIN ?_source s ON s.`typeId` = i.`id` AND s.`type` = ?d SET i.`cuFlags` = i.`cuFlags` | ?d WHERE s.`typeId` IS NULL', Type::ITEM, CUSTOM_UNAVAILABLE);
+        // generally treat all items generated by spell as being available. The spells may be triggered in convoluted ways but usually _are_ in use.
+        $itemSpellSource = DB::Aowow()->selectCol(
+           'SELECT x.`itemId` FROM (
+            SELECT `effect1CreateItemId` AS "itemId", s.`id` FROM dbc_spell s WHERE `effect1CreateItemId` > 0 AND (`effect1Id` IN %in OR `effect1AuraId` IN %in) UNION ALL
+            SELECT `effect2CreateItemId` AS "itemId", s.`id` FROM dbc_spell s WHERE `effect2CreateItemId` > 0 AND (`effect2Id` IN %in OR `effect2AuraId` IN %in) UNION ALL
+            SELECT `effect3CreateItemId` AS "itemId", s.`id` FROM dbc_spell s WHERE `effect3CreateItemId` > 0 AND (`effect3Id` IN %in OR `effect3AuraId` IN %in) ) AS x
+            WHERE  x.`id` NOT IN %in',
+            SpellList::EFFECTS_ITEM_CREATE, SpellList::AURAS_ITEM_CREATE,
+            SpellList::EFFECTS_ITEM_CREATE, SpellList::AURAS_ITEM_CREATE,
+            SpellList::EFFECTS_ITEM_CREATE, SpellList::AURAS_ITEM_CREATE,
+            $this->disables[Type::SPELL] ?? [0]
+        );
+
+        // flagging aowow_items for source (note: this is not exact! creatures dropping items may not be spawned, etc.)
+        DB::Aowow()->qry('UPDATE ::items SET `cuFlags` = `cuFlags` & %i', ~CUSTOM_UNAVAILABLE);
+        DB::Aowow()->qry(
+           'UPDATE    ::items i
+            LEFT JOIN ::source s ON s.`typeId` = i.`id` AND s.`type` = %i
+            SET       i.`cuFlags` = i.`cuFlags` | %i
+            WHERE     (s.`typeId` IS NULL AND i.`id` NOT IN %in) OR i.`quality` = %i',
+            Type::ITEM, CUSTOM_UNAVAILABLE, $itemSpellSource, ITEM_QUALITY_ARTIFACT
+        );
 
         return true;
     }
 
-    private function pushBuffer(int $type, int $typeId, int $srcId, int $srcBit = 1, int $mType = 0, int $mTypeId = 0, ?int $mZoneId = null, int $mMask = 0x0, int $qty = 1) : void
+    private function pushBuffer(int $type, int $typeId, int $srcId, int $srcBit = 1, int $mType = 0, int $mTypeId = 0, ?int $mZoneId = null, ?int $mMask = null, int $qty = 1) : void
     {
         if (!isset($this->srcBuffer[$type]))
             $this->srcBuffer[$type] = [];
@@ -172,19 +224,26 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $b = &$this->srcBuffer[$type][$typeId];
+        [, , &$bType, &$bTypeId, &$bZone, &$bFlags, &$bSrc, &$bQty] = $this->srcBuffer[$type][$typeId];
 
-        if ($mType != $b[2] || $mTypeId != $b[3])
-            $b[2] = $b[3] = null;
+        if ($mType != $bType || $mTypeId != $bTypeId)
+            $bType = $bTypeId = null;
 
-        if ($mZoneId && $b[4] === null)
-            $b[4] = $mZoneId;
-        else if ($mZoneId && $b[4] && $mZoneId != $b[4])
-            $b[4] = 0;
+        if ($bZone === null)
+            $bZone = $mZoneId;
+        else if ($mZoneId !== null && $mZoneId != $bZone)
+            $bZone = 0;
 
-        $b[5] = ($b[5] ?? 0) & $mMask;                      // only bossdrop for now .. remove flag if regular source is available
-        $b[6][$srcId] = ($b[6][$srcId] ?? 0) | $srcBit;     // SIDE_X for quests, modeMask for drops, subSrc for pvp, else: 1
-        $b[7] += $qty;
+        if ($bFlags === null)                               // bossdrop, raid drop, dungeon drop .. remove flag if regular source is available
+            $bFlags = $mMask;
+        else if ($mMask !== null)
+        {
+            $bFlags &= ($mMask & SRC_FLAG_BOSSDROP);
+            $bFlags |= ($mMask & (SRC_FLAG_DUNGEON_DROP | SRC_FLAG_RAID_DROP));
+        }
+
+        $bSrc[$srcId] = ($bSrc[$srcId] ?? 0) | $srcBit;     // SIDE_X for quests, modeMask for drops, subSrc for pvp, else: 1
+        $bQty += $qty;
     }
 
     private function insert(array &$rows) : void
@@ -200,13 +259,11 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         }
 
         $rows = [];
-        DB::Aowow()->query('INSERT INTO ?_source VALUES '. substr($str, 0, -1));
+        DB::Aowow()->qry('INSERT INTO ::source VALUES '. substr($str, 0, -1));
     }
 
     private function taughtSpell(array $item) : int
     {
-        # spelltrigger_X (0: onUse; 6: onLearnSpell)
-
         // should not be able to teach spells (recipe || mount || vanityPet)
         if ($item['class'] != ITEM_CLASS_RECIPE && ($item['class'] != ITEM_CLASS_MISC || ($item['subclass'] != 2 && $item['subclass'] != 5)))
             return 0;
@@ -230,16 +287,27 @@ CLISetup::registerSetup("sql", new class extends SetupScript
            'SELECT   `effect1CreateItemId` AS ARRAY_KEY, s.`id`
             FROM     dbc_spell s
             JOIN     dbc_skilllineability sla ON s.`id` = sla.`spellId`
-            WHERE    `effect1CreateItemId` > 0 AND sla.`skillLineId` IN (?a)
+            WHERE    `effect1CreateItemId` > 0 AND sla.`skillLineId` IN %in
             GROUP BY ARRAY_KEY',
             array_merge(SKILLS_TRADE_PRIMARY, [SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING])
         );
+
         // assume unique craft spells per item
-        $perfectItems = DB::World()->selectCol('SELECT `perfectItemType` AS ARRAY_KEY, `spellId` AS `spell` FROM skill_perfect_item_template');
+        $perfectItems = DB::World()->selectCol('SELECT `perfectItemType` AS ARRAY_KEY, `spellId` AS "spell" FROM skill_perfect_item_template');
         foreach ($perfectItems AS $item => $spell)
             $itemSpells[$item] = $spell;
 
-        $spellItems = DB::World()->select('SELECT `entry` AS ARRAY_KEY, `class`, `subclass`, `spellid_1`, `spelltrigger_1`, `spellid_2`, `spelltrigger_2` FROM item_template WHERE `entry` IN (?a)', array_keys($itemSpells));
+        $itemSpells = array_filter($itemSpells, fn($x) => empty($this->disables[Type::SPELL][$x]));
+
+        $spellLoot = DB::World()->selectCol('SELECT IF(`Reference` > 0, -`Reference`, `Item`) AS ARRAY_KEY, `entry` FROM spell_loot_template WHERE `entry` IN %in', $itemSpells);
+        if ($_ = array_filter($spellLoot, fn($x) => $x > 0, ARRAY_FILTER_USE_KEY))
+            $itemSpells = array_replace($itemSpells, $_);
+
+        foreach (array_filter($spellLoot, fn($x) => $x < 0, ARRAY_FILTER_USE_KEY) as $r => $spellId)
+            if (isset($this->refLoot[-$r]))
+                $itemSpells = array_replace(array_fill_keys(array_keys($this->refLoot[-$r]), $spellId));
+
+        $spellItems = DB::World()->selectAssoc('SELECT `entry` AS ARRAY_KEY, `class`, `subclass`, `spellid_1`, `spelltrigger_1`, `spellid_2`, `spelltrigger_2` FROM item_template WHERE `entry` IN %in', array_keys($itemSpells));
         foreach ($spellItems as $iId => $si)
         {
             if ($_ = $this->taughtSpell($si))
@@ -256,8 +324,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
         CLI::write('[source] * #2  Drop [NPC]', CLI::LOG_BLANK, true, true);
 
-        $creatureLoot = DB::World()->select(
-           'SELECT    IF(clt.`Reference` > 0, -clt.`Reference`, clt.`Item`) AS `refOrItem`, ct.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
+        $creatureLoot = DB::World()->selectAssoc(
+           'SELECT    IF(clt.`Reference` > 0, -clt.`Reference`, clt.`Item`) AS "refOrItem", ct.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT clt.`Reference`) AS "qty"
             FROM      creature_loot_template clt
             JOIN      creature_template ct ON clt.`entry` = ct.`lootid`
             LEFT JOIN item_template it ON it.`entry` = clt.`Item` AND clt.`Reference` <= 0
@@ -265,25 +333,26 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             GROUP BY  `refOrItem`, ct.`entry`'
         );
 
-        $spawns = DB::Aowow()->select('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT s.`areaId`) > 1, 0, s.`areaId`) AS `areaId`, z.`type` FROM ?_spawns s JOIN ?_zones z ON z.`id` = s.`areaId` WHERE s.`type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC, array_filter(array_column($creatureLoot, 'entry')));
-        $bosses = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, IF(`cuFlags` & ?d, 1, IF(`typeFlags` & 0x4 AND `rank` > 0, 1, 0)) FROM ?_creature WHERE `id` IN (?a)', NPC_CU_INSTANCE_BOSS, array_filter(array_column($creatureLoot, 'entry')));
+        $linkedNpcs = DB::Aowow()->selectCol('SELECT l1.`objectId` AS ARRAY_KEY, IFNULL(l2.`npcId`, l1.`npcId`) FROM ::loot_link l1 LEFT JOIN ::loot_link l2 ON l1.`objectId` = l2.`objectId` AND l2.`priority` = 1 GROUP BY l1.`objectid`');
+        $npcSpawns  = DB::Aowow()->selectAssoc('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT s.`areaId`) > 1, 0, s.`areaId`) AS "areaId", z.`type` FROM ::creature_spawns s JOIN ::zones z ON z.`id` = s.`areaId` WHERE s.`typeId` IN %in GROUP BY `typeId`', array_merge($linkedNpcs, array_filter(array_column($creatureLoot, 'entry'))));
+        $bosses     = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, IF(`cuFlags` & %i, 1, IF(`typeFlags` & 0x4 AND `rank` > 0, 1, 0)) FROM ::creature WHERE `id` IN %in', NPC_CU_INSTANCE_BOSS, array_filter(array_column($creatureLoot, 'entry')));
 
         foreach ($creatureLoot as $l)
         {
             $roi    = $l['refOrItem'];
             $entry  = $l['entry'];
             $mode   = 1;
-            $zoneId = 0;
+            $zoneId = null;
             $mMask  = 0x0;
             if (isset($this->dummyNPCs[$l['entry']]))
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            if (isset($bosses[$entry]) && $bosses[$entry])  // can be empty...?
+            if (!empty($bosses[$entry]))
                 $mMask |= SRC_FLAG_BOSSDROP;
 
-            if (isset($spawns[$entry]))
+            if (isset($npcSpawns[$entry]))
             {
-                switch ($spawns[$entry]['type'])
+                switch ($npcSpawns[$entry]['type'])
                 {
                     case MAP_TYPE_DUNGEON_HC:
                         $mMask |= SRC_FLAG_DUNGEON_DROP; break;
@@ -292,7 +361,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                         $mMask |= SRC_FLAG_RAID_DROP; break;
                 }
 
-                $zoneId = $spawns[$entry]['areaId'];
+                $zoneId = $npcSpawns[$entry]['areaId'];
             }
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
@@ -319,86 +388,139 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             $this->pushBuffer(Type::ITEM, $roi, SRC_DROP, $mode, $l['qty'] > 1 ? 0 : Type::NPC, $entry, $zoneId, $mMask, $l['qty']);
         }
 
+
         CLI::write('[source] * #2  Drop [Object]', CLI::LOG_BLANK, true, true);
 
-        $objectLoot = DB::World()->select(
-           'SELECT    IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) AS `refOrItem`, gt.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
+        $objectLoot = DB::World()->selectAssoc(
+           'SELECT    IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) AS "refOrItem", gt.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT glt.`Reference`) AS "qty"
             FROM      gameobject_loot_template glt
             JOIN      gameobject_template gt ON glt.`entry` = gt.`data1`
             LEFT JOIN item_template it ON it.`entry` = glt.`Item` AND glt.`Reference` <= 0
-            WHERE     `type` = ?d AND gt.`data1` > 0 AND gt.`data0` NOT IN (?a)
+            WHERE     `type` = %i AND gt.`data1` > 0 AND gt.`data0` NOT IN %in
             GROUP BY  `refOrItem`, gt.`entry`',
             OBJECT_CHEST,
-            DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` IN (?a)', [LOCK_PROPERTY_HERBALISM, LOCK_PROPERTY_MINING])
+            DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` IN %in', [LOCK_PROPERTY_HERBALISM, LOCK_PROPERTY_MINING])
         );
 
-        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::OBJECT, array_column($objectLoot, 'entry'));
+        $goSpawns = DB::Aowow()->selectAssoc('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT s.`areaId`) > 1, 0, s.`areaId`) AS "areaId", z.`type` FROM ::objects_spawns s JOIN ::zones z ON z.`id` = s.`areaId` WHERE s.`typeId` IN %in GROUP BY `typeId`', array_filter(array_column($objectLoot, 'entry')));
 
-        // todo: difficulty entrys for boss chests
         foreach ($objectLoot as $l)
         {
             $roi    = $l['refOrItem'];
-            $zoneId = $spawns[$l['entry']] ?? 0;
+            $entry  = self::FAKE_CHESTS[$l['entry']] ?? $l['entry'];
+            $mode   = 1;
+            $zoneId = null;
             $mMask  = 0x0;
+
+            if ([$modeBit, $baseEntry, $mapType] = ($this->dummyGOs[$entry] ?? null))
+            {
+                $mMask |= SRC_FLAG_BOSSDROP;                // we know these are all boss drops
+                $mode   = $modeBit;
+                $entry  = $baseEntry ?: $entry;
+
+                if ($mapType == 1)
+                    $mMask |= SRC_FLAG_DUNGEON_DROP;
+                if ($mapType == 2)
+                    $mMask |= SRC_FLAG_RAID_DROP;
+            }
+            else if (isset($goSpawns[$entry]))
+            {
+                switch ($goSpawns[$entry]['type'])
+                {
+                    case MAP_TYPE_DUNGEON_HC:
+                        $mMask |= SRC_FLAG_DUNGEON_DROP; break;
+                    case MAP_TYPE_MMODE_RAID:
+                    case MAP_TYPE_MMODE_RAID_HC:
+                        $mMask |= SRC_FLAG_RAID_DROP; break;
+                }
+            }
+
+            if (isset($goSpawns[$entry]))
+                $zoneId = $goSpawns[$entry]['areaId'];
+            else if (isset($linkedNpcs[$entry]))
+            {
+                if (!empty($bosses[$linkedNpcs[$entry]]))
+                    $mMask |= SRC_FLAG_BOSSDROP;
+                if (isset($npcSpawns[$linkedNpcs[$entry]]))
+                    $zoneId = $npcSpawns[$linkedNpcs[$entry]]['areaId'];
+            }
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
                 foreach ($this->refLoot[-$roi] as $iId => $r)
                 {
                     if ($_ = $this->taughtSpell($r))
-                        $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::OBJECT, $l['entry'], $zoneId, $mMask, $l['qty']);
+                        $this->pushBuffer(Type::SPELL, $_, SRC_DROP, $mode, $l['qty'] > 1 ? 0 : Type::OBJECT, $entry, $zoneId, $mMask, $l['qty']);
 
                     $objectOT[] = $iId;
-                    $this->pushBuffer(Type::ITEM, $iId, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::OBJECT, $l['entry'], $zoneId, $mMask, $l['qty']);
+                    $this->pushBuffer(Type::ITEM, $iId, SRC_DROP, $mode, $l['qty'] > 1 ? 0 : Type::OBJECT, $entry, $zoneId, $mMask, $l['qty']);
                 }
 
                 continue;
             }
 
             if ($_ = $this->taughtSpell($l))
-                $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::OBJECT, $l['entry'], $zoneId, $mMask, $l['qty']);
+                $this->pushBuffer(Type::SPELL, $_, SRC_DROP, $mode, $l['qty'] > 1 ? 0 : Type::OBJECT, $entry, $zoneId, $mMask, $l['qty']);
 
             $objectOT[] = $roi;
-            $this->pushBuffer(Type::ITEM, $roi, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::OBJECT, $l['entry'], $zoneId, $mMask, $l['qty']);
+            $this->pushBuffer(Type::ITEM, $roi, SRC_DROP, $mode, $l['qty'] > 1 ? 0 : Type::OBJECT, $entry, $zoneId, $mMask, $l['qty']);
         }
+
 
         CLI::write('[source] * #2  Drop [Item]', CLI::LOG_BLANK, true, true);
 
-        $itemLoot = DB::World()->select(
-           'SELECT    IF(ilt.`Reference` > 0, -ilt.`Reference`, ilt.`Item`) AS ARRAY_KEY, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(1) AS `qty`
+        $itemLoot = DB::World()->selectAssoc(
+           'SELECT    IF(ilt.`Reference` > 0, -ilt.`Reference`, ilt.`Item`) AS ARRAY_KEY, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(DISTINCT ilt.`Reference`) AS "qty"
             FROM      item_loot_template ilt
             JOIN      item_template itA ON ilt.`entry` = itA.`entry`
             LEFT JOIN item_template itB ON itB.`entry` = ilt.`Item` AND ilt.`Reference` <= 0
-            WHERE     itA.`flags` & ?d
+            WHERE     itA.`flags` & %i
             GROUP BY  ARRAY_KEY',
-            ITEM_FLAG_OPENABLE
+            ITEM_FLAG_HAS_LOOT
         );
 
-        foreach ($itemLoot as $roi => $l)
-        {
-            if ($roi < 0 && !empty($this->refLoot[-$roi]))
-            {
-                foreach ($this->refLoot[-$roi] as $iId => $r)
-                {
-                    if ($_ = $this->taughtSpell($r))
-                        $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], 0, $l['qty']);
+        // Clams are not item containers but have SpellLoot
+        $lootSpells = DB::Aowow()->selectCol('SELECT s.`id` FROM ::spell s JOIN ::items i ON i.`spellId1` = s.`id` AND i.`spellTrigger1` = %i WHERE s.`effect1Id` = %i', SPELL_TRIGGER_USE, SPELL_EFFECT_CREATE_RANDOM_ITEM);
+        $spellLoot  = DB::World()->selectAssoc(
+           'SELECT    IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) AS ARRAY_KEY, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(DISTINCT slt.`Reference`) AS "qty"
+            FROM      spell_loot_template slt
+            JOIN      item_template itA ON slt.`entry` = itA.`spellid_1`
+            LEFT JOIN item_template itB ON itB.`entry` = slt.`Item` AND slt.`Reference` <= 0
+            WHERE     itA.`spellid_1` IN %in AND itA.`spelltrigger_1` = %i
+            GROUP BY  ARRAY_KEY',
+            $lootSpells, SPELL_TRIGGER_USE
+        );
 
-                    $itemOT[] = $iId;
-                    $this->pushBuffer(Type::ITEM, $iId, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], 0, $l['qty']);
+        foreach ([$itemLoot, $spellLoot] as $container)
+        {
+            foreach ($container as $roi => $l)
+            {
+                if ($roi < 0 && !empty($this->refLoot[-$roi]))
+                {
+                    foreach ($this->refLoot[-$roi] as $iId => $r)
+                    {
+                        if ($_ = $this->taughtSpell($r))
+                            $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], qty: $l['qty']);
+
+                        $itemOT[] = $iId;
+                        $this->pushBuffer(Type::ITEM, $iId, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], qty: $l['qty']);
+                    }
+
+                    continue;
                 }
 
-                continue;
+                if ($_ = $this->taughtSpell($l))
+                    $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], qty: $l['qty']);
+
+                $itemOT[] = $roi;
+                $this->pushBuffer(Type::ITEM, $roi, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], qty: $l['qty']);
             }
-
-            if ($_ = $this->taughtSpell($l))
-                $this->pushBuffer(Type::SPELL, $_, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], 0, $l['qty']);
-
-            $itemOT[] = $roi;
-            $this->pushBuffer(Type::ITEM, $roi, SRC_DROP, 1, $l['qty'] > 1 ? 0 : Type::ITEM, $l['entry'], 0, $l['qty']);
         }
 
-        DB::Aowow()->query('UPDATE ?_items SET `cuFLags` = `cuFlags` | ?d WHERE `id` IN (?a)', ITEM_CU_OT_ITEMLOOT,   $itemOT);
-        DB::Aowow()->query('UPDATE ?_items SET `cuFLags` = `cuFlags` | ?d WHERE `id` IN (?a)', ITEM_CU_OT_OBJECTLOOT, $objectOT);
+        if ($itemOT)
+            DB::Aowow()->qry('UPDATE ::items SET `cuFLags` = `cuFlags` | %i WHERE `id` IN %in', ITEM_CU_OT_ITEMLOOT,   $itemOT);
+        if ($objectOT)
+            DB::Aowow()->qry('UPDATE ::items SET `cuFLags` = `cuFlags` | %i WHERE `id` IN %in', ITEM_CU_OT_OBJECTLOOT, $objectOT);
     }
 
     private function itemPvP() : void
@@ -408,18 +530,19 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         $subSrcByXCost = array(
             SRC_SUB_PVP_BG    => DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqArenaPoints` = 0 AND `reqHonorPoints` > 0'),
             SRC_SUB_PVP_ARENA => DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqArenaPoints` > 0'),
-            SRC_SUB_PVP_WORLD => DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqItemId1` IN (?a) OR `reqItemId2` IN (?a) OR `reqItemId3` IN (?a) OR `reqItemId4` IN (?a) OR `reqItemId5` IN (?a)', self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY)
+            SRC_SUB_PVP_WORLD => DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqItemId1` IN %in OR `reqItemId2` IN %in OR `reqItemId3` IN %in OR `reqItemId4` IN %in OR `reqItemId5` IN %in', self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY)
         );
         $vendorQuery =
-           'SELECT   n.`item`, SUM(n.`qty`) AS `qty`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
-            FROM     (SELECT `item`, COUNT(1) AS `qty` FROM npc_vendor                                                           WHERE `ExtendedCost` IN (?a) GROUP BY `item` UNION
-                      SELECT `item`, COUNT(1) AS `qty` FROM game_event_npc_vendor genv JOIN creature c ON c.`guid` = genv.`guid` WHERE `ExtendedCost` IN (?a) GROUP BY `item`) n
+           'SELECT   n.`item`, SUM(n.`qty`) AS "qty", it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
+            FROM     (SELECT     `item`, COUNT(1) AS "qty" FROM npc_vendor                                                                                     WHERE     `ExtendedCost` IN %in AND       `item` > 0 GROUP BY `item` UNION
+                      SELECT nv2.`item`, COUNT(1) AS "qty" FROM npc_vendor nv1             JOIN npc_vendor nv2 ON nv2.`entry` = -nv1.`item` AND nv1.`item` < 0 WHERE nv1.`ExtendedCost` IN %in AND `nv1`.`item` < 0 GROUP BY `item` UNION
+                      SELECT     `item`, COUNT(1) AS "qty" FROM game_event_npc_vendor genv JOIN creature c     ON   c.`guid`  = genv.`guid`                    WHERE     `ExtendedCost` IN %in                      GROUP BY `item`) n
             JOIN     item_template it ON it.`entry` = n.`item`
             GROUP BY `item`';
 
         foreach ($subSrcByXCost as $subSrc => $xCost)
         {
-            foreach (DB::World()->select($vendorQuery, $xCost, $xCost) as $v)
+            foreach (DB::World()->selectAssoc($vendorQuery, $xCost, $xCost, $xCost) as $v)
             {
                 if ($_ = $this->taughtSpell($v))
                     $this->pushBuffer(Type::SPELL, $_, SRC_PVP, $subSrc);
@@ -433,20 +556,21 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #4  Quest', CLI::LOG_BLANK, true, true);
 
-        $quests = DB::World()->select(
-           'SELECT   n.`item` AS ARRAY_KEY, n.`Id` AS `quest`, SUM(n.`qty`) AS `qty`, BIT_OR(n.`side`) AS `side`, IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS `zone`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
-            FROM    (SELECT `RewardChoiceItemID1` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID1` > 0 GROUP BY `item` UNION
-                     SELECT `RewardChoiceItemID2` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID2` > 0 GROUP BY `item` UNION
-                     SELECT `RewardChoiceItemID3` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID3` > 0 GROUP BY `item` UNION
-                     SELECT `RewardChoiceItemID4` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID4` > 0 GROUP BY `item` UNION
-                     SELECT `RewardChoiceItemID5` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID5` > 0 GROUP BY `item` UNION
-                     SELECT `RewardChoiceItemID6` AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardChoiceItemID6` > 0 GROUP BY `item` UNION
-                     SELECT `RewardItem1`         AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardItem1`         > 0 GROUP BY `item` UNION
-                     SELECT `RewardItem2`         AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardItem2`         > 0 GROUP BY `item` UNION
-                     SELECT `RewardItem3`         AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardItem3`         > 0 GROUP BY `item` UNION
-                     SELECT `RewardItem4`         AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `RewardItem4`         > 0 GROUP BY `item` UNION
-                     SELECT `StartItem`           AS `item`, `ID`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone` FROM quest_template WHERE `StartItem`           > 0 GROUP BY `item`) n
+        $quests = DB::World()->selectAssoc(
+           'SELECT   n.`item` AS ARRAY_KEY, n.`ID` AS "quest", SUM(n.`qty`) AS "qty", BIT_OR(n.`side`) AS "side", IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS "zone", it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
+            FROM    (SELECT `RewardChoiceItemID1` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID1` > 0 UNION ALL
+                     SELECT `RewardChoiceItemID2` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID2` > 0 UNION ALL
+                     SELECT `RewardChoiceItemID3` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID3` > 0 UNION ALL
+                     SELECT `RewardChoiceItemID4` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID4` > 0 UNION ALL
+                     SELECT `RewardChoiceItemID5` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID5` > 0 UNION ALL
+                     SELECT `RewardChoiceItemID6` AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardChoiceItemID6` > 0 UNION ALL
+                     SELECT `RewardItem1`         AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardItem1`         > 0 UNION ALL
+                     SELECT `RewardItem2`         AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardItem2`         > 0 UNION ALL
+                     SELECT `RewardItem3`         AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardItem3`         > 0 UNION ALL
+                     SELECT `RewardItem4`         AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardItem4`         > 0 UNION ALL
+                     SELECT `StartItem`           AS "item", `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `StartItem`           > 0) n
             JOIN     item_template it ON it.`entry` = n.`item`
+            WHERE    n.`ID` NOT IN %in
             GROUP BY `item`',
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
@@ -458,9 +582,10 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
-            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH
+            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
+            $this->disables[Type::QUEST] ?? [0]
         );
-        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ?_zones WHERE `id` IN (?a) AND `parentArea` > 0', array_filter(array_column($quests, 'zone')));
+        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ::zones WHERE `id` IN %in AND `parentArea` > 0', array_filter(array_column($quests, 'zone')));
 
         foreach ($quests as $iId => $q)
         {
@@ -473,8 +598,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             $this->pushBuffer(Type::ITEM, $iId, SRC_QUEST, $q['side'], $q['qty'] > 1 ? 0 : Type::QUEST, $q['quest'], $areaParent[$q['zone']] ?? Game::$questSortFix[$q['zone']] ?? $q['zone']);
         }
 
-        $mailLoot = DB::World()->select(
-           'SELECT    IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`) AS ARRAY_KEY, qt.`Id` AS `entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`, IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS `zone`, BIT_OR(IF(qt.`AllowableRaces` & ?d AND NOT (qt.`AllowableRaces` & ?d), ?d, IF(qt.`AllowableRaces` & ?d AND NOT (qt.`AllowableRaces` & ?d), ?d, ?d))) AS `side`
+        $mailLoot = DB::World()->selectAssoc(
+           'SELECT    IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`) AS ARRAY_KEY, qt.`Id` AS "entry", it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT mlt.`Reference`) AS "qty", IF(COUNT(DISTINCT `QuestSortID`) > 1, 0, GREATEST(`QuestSortID`, 0)) AS "zone", BIT_OR(IF(qt.`AllowableRaces` & %i AND NOT (qt.`AllowableRaces` & %i), %i, IF(qt.`AllowableRaces` & %i AND NOT (qt.`AllowableRaces` & %i), %i, %i))) AS "side"
             FROM      mail_loot_template mlt
             JOIN      quest_template_addon qta ON qta.`RewardMailTemplateId` = mlt.`entry`
             JOIN      quest_template qt ON qt.`ID` = qta.`ID`
@@ -484,7 +609,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH
         );
 
-        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ?_zones WHERE `id` IN (?a) AND `parentArea` > 0', array_filter(array_column($mailLoot, 'zone')));
+        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ::zones WHERE `id` IN %in AND `parentArea` > 0', array_filter(array_column($mailLoot, 'zone')));
 
         foreach ($mailLoot as $roi => $l)
         {
@@ -517,17 +642,18 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #5  Vendor', CLI::LOG_BLANK, true, true);
 
-        $xCostIds = DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqHonorPoints` <> 0 OR `reqArenaPoints` <> 0 OR `reqItemId1` IN (?a) OR `reqItemId2` IN (?a) OR `reqItemId3` IN (?a) OR `reqItemId4` IN (?a) OR `reqItemId5` IN (?a)', self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY);
-        $vendors  = DB::World()->select(
-           'SELECT   n.`item`, n.`npc`, SUM(n.`qty`) AS `qty`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
-            FROM     (SELECT `item`, `entry` AS `npc`, COUNT(1) AS `qty` FROM npc_vendor                                                           WHERE `ExtendedCost` NOT IN (?a) GROUP BY `item`, `npc` UNION
-                      SELECT `item`,  c.`id` AS `npc`, COUNT(1) AS `qty` FROM game_event_npc_vendor genv JOIN creature c ON c.`guid` = genv.`guid` WHERE `ExtendedCost` NOT IN (?a) GROUP BY `item`, `npc`) n
+        $xCostIds = DB::Aowow()->selectCol('SELECT `id` FROM dbc_itemextendedcost WHERE `reqHonorPoints` <> 0 OR `reqArenaPoints` <> 0 OR `reqItemId1` IN %in OR `reqItemId2` IN %in OR `reqItemId3` IN %in OR `reqItemId4` IN %in OR `reqItemId5` IN %in', self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY, self::PVP_MONEY);
+        $vendors  = DB::World()->selectAssoc(
+           'SELECT   n.`item`, n.`npc`, SUM(n.`qty`) AS "qty", it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`
+            FROM     (SELECT     `item`,     `entry` AS "npc", COUNT(1) AS "qty" FROM npc_vendor                                                                                      WHERE     `ExtendedCost` NOT IN %in AND       `item` > 0 GROUP BY `item`, `npc` UNION
+                      SELECT nv2.`item`, nv1.`entry` AS "npc", COUNT(1) AS "qty" FROM npc_vendor nv1              JOIN npc_vendor nv2 ON nv2.`entry` = -nv1.`item` AND nv1.`item` < 0 WHERE nv1.`ExtendedCost` NOT IN %in AND `nv1`.`item` < 0 GROUP BY `item`, `npc` UNION
+                      SELECT     `item`,   c.`id`    AS "npc", COUNT(1) AS "qty" FROM game_event_npc_vendor genv  JOIN creature c     ON c.`guid` = genv.`guid`                       WHERE     `ExtendedCost` NOT IN %in                      GROUP BY `item`, `npc`) n
             JOIN     item_template it ON it.`entry` = n.`item`
             GROUP BY `item`, `npc`',
-            $xCostIds, $xCostIds
+            $xCostIds, $xCostIds, $xCostIds
         );
 
-        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC, array_column($vendors, 'npc'));
+        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_column($vendors, 'npc'));
 
         foreach ($vendors as $v)
         {
@@ -547,7 +673,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                 $this->pushBuffer(Type::ITEM, $item, SRC_STARTER);
 
         for ($i = 1; $i < 21; $i++)
-            if ($cso = DB::Aowow()->selectCol('SELECT ?# FROM dbc_charstartoutfit WHERE ?# > 0', 'item'.$i, 'item'.$i))
+            if ($cso = DB::Aowow()->selectCol('SELECT %n FROM dbc_charstartoutfit WHERE %n > 0', 'item'.$i, 'item'.$i))
                 foreach ($cso as $item)
                     $this->pushBuffer(Type::ITEM, $item, SRC_STARTER);
     }
@@ -556,10 +682,10 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #12 Achievement', CLI::LOG_BLANK, true, true);
 
-        $xItems   = DB::Aowow()->select('SELECT `id` AS `entry`, `itemExtra` AS ARRAY_KEY, COUNT(1) AS `qty` FROM ?_achievement WHERE `itemExtra` > 0 GROUP BY `itemExtra`');
-        $rewItems = DB::World()->select(
-           'SELECT    src.`item` AS ARRAY_KEY, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
-            FROM      (SELECT    IFNULL(IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`), ar.`ItemID`) AS `item`, ar.`ID` AS `entry`
+        $xItems   = DB::Aowow()->selectAssoc('SELECT `id` AS "entry", `itemExtra` AS ARRAY_KEY, COUNT(1) AS "qty" FROM ::achievement WHERE `itemExtra` > 0 GROUP BY `itemExtra`');
+        $rewItems = DB::World()->selectAssoc(
+           'SELECT    src.`item` AS ARRAY_KEY, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS "qty"
+            FROM      (SELECT    IFNULL(IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`), ar.`ItemID`) AS "item", ar.`ID` AS "entry"
                        FROM      achievement_reward ar
                        LEFT JOIN mail_loot_template mlt ON mlt.`entry` = ar.`MailTemplateID`
                        WHERE     ar.`MailTemplateID` > 0 OR ar.`ItemID` > 0) src
@@ -571,7 +697,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             CLI::write('[source] itemAchievement() - Reward items are unexpectedly empty.', CLI::LOG_WARN);
         else
         {
-            $extraItems = DB::World()->select('SELECT `entry` AS ARRAY_KEY, `class`, `subclass`, `spellid_1`, `spelltrigger_1`, `spellid_2`, `spelltrigger_2` FROM item_template WHERE `entry` IN (?a)', array_keys($xItems));
+            $extraItems = DB::World()->selectAssoc('SELECT `entry` AS ARRAY_KEY, `class`, `subclass`, `spellid_1`, `spelltrigger_1`, `spellid_2`, `spelltrigger_2` FROM item_template WHERE `entry` IN %in', array_keys($xItems));
             foreach ($extraItems as $iId => $l)
             {
                 if ($_ = $this->taughtSpell($l))
@@ -594,8 +720,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #15 Disenchanted', CLI::LOG_BLANK, true, true);
 
-        $deLoot = DB::World()->select(
-           'SELECT    IF(dlt.`Reference` > 0, -dlt.`Reference`, dlt.`Item`) AS `refOrItem`, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(1) AS `qty`
+        $deLoot = DB::World()->selectAssoc(
+           'SELECT    IF(dlt.`Reference` > 0, -dlt.`Reference`, dlt.`Item`) AS "refOrItem", itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(DISTINCT dlt.`Reference`) AS "qty"
             FROM      disenchant_loot_template dlt
             JOIN      item_template itA ON dlt.`entry` = itA.`DisenchantId`
             LEFT JOIN item_template itB ON itB.`entry` = dlt.`Item` AND dlt.`Reference` <= 0
@@ -631,10 +757,10 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #16 Fished', CLI::LOG_BLANK, true, true);
 
-        $fishLoot = DB::World()->select(
-           'SELECT    src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`, IF(COUNT(DISTINCT `zone`) > 2, 0, MAX(`zone`)) AS `zone`
-            FROM      (SELECT 0 AS `entry`, IF(flt.`Reference` > 0, -flt.`Reference`, flt.`Item`) AS `itemOrRef`, `entry` AS `zone` FROM fishing_loot_template flt UNION
-                       SELECT   gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) AS `itemOrRef`,       0 AS `zone` FROM gameobject_template   gt  JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1` WHERE `type` = ?d AND gt.`data1` > 0) src
+        $fishLoot = DB::World()->selectAssoc(
+           'SELECT    src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty", IF(COUNT(DISTINCT `zone`) > 2, 0, MAX(`zone`)) AS "zone"
+            FROM      (SELECT 0 AS "entry", IF(flt.`Reference` > 0, -flt.`Reference`, flt.`Item`) AS "itemOrRef", `entry` AS "zone" FROM fishing_loot_template flt UNION
+                       SELECT   gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) AS "itemOrRef",       0 AS "zone" FROM gameobject_template   gt  JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1` WHERE `type` = %i AND gt.`data1` > 0) src
             LEFT JOIN item_template it ON src.`itemOrRef` > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY  `refOrItem`, src.`entry`',
             OBJECT_FISHINGHOLE
@@ -646,14 +772,14 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $goSpawns   = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::OBJECT, array_filter(array_column($fishLoot, 'entry')));
-        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ?_zones WHERE `id` IN (?a) AND `parentArea` > 0', array_filter(array_column($fishLoot, 'zone')));
+        $goSpawns   = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::objects_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_filter(array_column($fishLoot, 'entry')));
+        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ::zones WHERE `id` IN %in AND `parentArea` > 0', array_filter(array_column($fishLoot, 'zone')));
 
         foreach ($fishLoot as $l)
         {
             $roi       = $l['refOrItem'];
             $l['zone'] = $areaParent[$l['zone']] ?? $l['zone'];
-            $zoneId    = $goSpawns[$l['entry']]  ?? 0;
+            $zoneId    = $goSpawns[$l['entry']]  ?? null;
             if ($l['zone'] != $zoneId)
                 $zoneId = 0;
 
@@ -681,14 +807,14 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #17 Gathered', CLI::LOG_BLANK, true, true);
 
-        $herbLoot = DB::World()->select(
-           'SELECT    src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`, src.`srcType`
-            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef`, ?d AS `srcType` FROM creature_template   ct JOIN skinning_loot_template   slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & ?d) AND ct.`skinloot` > 0 UNION
-                       SELECT gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) `itemOrRef`, ?d AS `srcType` FROM gameobject_template gt JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1`    WHERE gt.`type` = ?d AND gt.`data1` > 0 AND gt.`data0` IN (?a)) src
+        $herbLoot = DB::World()->selectAssoc(
+           'SELECT    src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty", src.`srcType`
+            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef`, %i AS "srcType" FROM creature_template   ct JOIN skinning_loot_template   slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & %i) AND ct.`skinloot` > 0 UNION
+                       SELECT gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) `itemOrRef`, %i AS "srcType" FROM gameobject_template gt JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1`    WHERE gt.`type` = %i AND gt.`data1` > 0 AND gt.`data0` IN %in) src
             LEFT JOIN item_template it ON src.itemOrRef > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY  `refOrItem`, src.`entry`',
-            Type::NPC, NPC_TYPEFLAG_HERBLOOT,
-            Type::OBJECT, OBJECT_CHEST, DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` = ?d', LOCK_PROPERTY_HERBALISM)
+            Type::NPC, NPC_TYPEFLAG_SKIN_WITH_HERBALISM,
+            Type::OBJECT, OBJECT_CHEST, DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` = %i', LOCK_PROPERTY_HERBALISM)
         );
 
         if (!$herbLoot)
@@ -697,8 +823,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $spawns[Type::OBJECT] = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId` IN (?a) GROUP BY `typeId`', Type::OBJECT, array_column(array_filter($herbLoot, function($x) { return $x['srcType'] == Type::OBJECT; }), 'entry'));
-        $spawns[Type::NPC]    = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId` IN (?a) GROUP BY `typeId`', Type::NPC,    array_column(array_filter($herbLoot, function($x) { return $x['srcType'] == Type::NPC; }), 'entry'));
+        $spawns[Type::OBJECT] = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::objects_spawns  WHERE `typeId` IN %in GROUP BY `typeId`', array_column(array_filter($herbLoot, fn($x) => $x['srcType'] == Type::OBJECT), 'entry'));
+        $spawns[Type::NPC]    = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_column(array_filter($herbLoot, fn($x) => $x['srcType'] == Type::NPC), 'entry'));
 
         foreach ($herbLoot as $l)
         {
@@ -708,7 +834,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (isset($this->dummyNPCs[$l['entry']]) && $l['srcType'] == Type::NPC)
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            $zoneId = $spawns[$l['srcType']][$l['entry']] ?? 0;
+            $zoneId = $spawns[$l['srcType']][$l['entry']] ?? null;
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
@@ -734,8 +860,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #18 Milled', CLI::LOG_BLANK, true, true);
 
-        $millLoot  = DB::World()->select(
-           'SELECT    IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`) AS `refOrItem`, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(1) AS `qty`
+        $millLoot  = DB::World()->selectAssoc(
+           'SELECT    IF(mlt.`Reference` > 0, -mlt.`Reference`, mlt.`Item`) AS "refOrItem", itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(DISTINCT mlt.`Reference`) AS "qty"
             FROM      milling_loot_template mlt
             JOIN      item_template itA ON mlt.`entry` = itA.`entry`
             LEFT JOIN item_template itB ON itB.`entry` = mlt.`Item` AND mlt.`Reference` <= 0
@@ -770,14 +896,14 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #19 Mined', CLI::LOG_BLANK, true, true);
 
-        $mineLoot = DB::World()->select(
-           'SELECT      src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`, src.`srcType`
-            FROM        (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef`, ?d AS `srcType` FROM creature_template   ct JOIN skinning_loot_template   slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & ?d) AND ct.`skinloot` > 0 UNION
-                         SELECT gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) `itemOrRef`, ?d AS `srcType` FROM gameobject_template gt JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1`    WHERE gt.`type` = ?d AND gt.`data1` > 0 AND gt.`data0` IN (?a)) src
+        $mineLoot = DB::World()->selectAssoc(
+           'SELECT      src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty", src.`srcType`
+            FROM        (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef`, %i AS "srcType" FROM creature_template   ct JOIN skinning_loot_template   slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & %i) AND ct.`skinloot` > 0 UNION
+                         SELECT gt.`entry`, IF(glt.`Reference` > 0, -glt.`Reference`, glt.`Item`) `itemOrRef`, %i AS "srcType" FROM gameobject_template gt JOIN gameobject_loot_template glt ON glt.`entry` = gt.`data1`    WHERE gt.`type` = %i AND gt.`data1` > 0 AND gt.`data0` IN %in) src
             LEFT JOIN   item_template it ON src.itemOrRef > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY    `refOrItem`, src.`entry`',
-            Type::NPC, NPC_TYPEFLAG_MININGLOOT,
-            Type::OBJECT, OBJECT_CHEST, DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` = ?d', LOCK_PROPERTY_MINING)
+            Type::NPC, NPC_TYPEFLAG_SKIN_WITH_MINING,
+            Type::OBJECT, OBJECT_CHEST, DB::Aowow()->selectCol('SELECT `id` FROM dbc_lock WHERE `properties1` = %i', LOCK_PROPERTY_MINING)
         );
 
         if (!$mineLoot)
@@ -786,8 +912,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $spawns[Type::OBJECT] = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::OBJECT, array_column(array_filter($mineLoot, function($x) { return $x['srcType'] == Type::OBJECT; }), 'entry'));
-        $spawns[Type::NPC]    = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC,    array_column(array_filter($mineLoot, function($x) { return $x['srcType'] == Type::NPC; }), 'entry'));
+        $spawns[Type::OBJECT] = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::objects_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_column(array_filter($mineLoot, fn($x) => $x['srcType'] == Type::OBJECT), 'entry'));
+        $spawns[Type::NPC]    = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`',    array_column(array_filter($mineLoot, fn($x) => $x['srcType'] == Type::NPC), 'entry'));
 
         foreach ($mineLoot as $l)
         {
@@ -797,7 +923,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (isset($this->dummyNPCs[$l['entry']]) && $l['srcType'] == Type::NPC)
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            $zoneId = $spawns[$l['srcType']][$l['entry']] ?? 0;
+            $zoneId = $spawns[$l['srcType']][$l['entry']] ?? null;
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
@@ -823,8 +949,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #20 Prospected', CLI::LOG_BLANK, true, true);
 
-        $prospectLoot = DB::World()->select(
-           'SELECT    IF(plt.`Reference` > 0, -plt.`Reference`, plt.`Item`) AS `refOrItem`, itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(1) AS `qty`
+        $prospectLoot = DB::World()->selectAssoc(
+           'SELECT    IF(plt.`Reference` > 0, -plt.`Reference`, plt.`Item`) AS "refOrItem", itA.`entry`, itB.`class`, itB.`subclass`, itB.`spellid_1`, itB.`spelltrigger_1`, itB.`spellid_2`, itB.`spelltrigger_2`, COUNT(DISTINCT plt.`Reference`) AS "qty"
             FROM      prospecting_loot_template plt
             JOIN      item_template itA ON plt.`entry` = itA.`entry`
             LEFT JOIN item_template itB ON itB.`entry` = plt.`Item` AND plt.`Reference` <= 0
@@ -859,8 +985,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #21 Pickpocket', CLI::LOG_BLANK, true, true);
 
-        $theftLoot = DB::World()->select(
-           'SELECT    src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
+        $theftLoot = DB::World()->selectAssoc(
+           'SELECT    src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty"
             FROM      (SELECT ct.`entry`, IF(plt.`Reference` > 0, -plt.`Reference`, plt.`Item`) `itemOrRef` FROM creature_template ct JOIN pickpocketing_loot_template plt ON plt.`entry` = ct.`pickpocketloot` WHERE ct.`pickpocketloot` > 0) src
             LEFT JOIN item_template it ON src.`itemOrRef` > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY  `refOrItem`, src.`entry`'
@@ -872,7 +998,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC, array_filter(array_column($theftLoot, 'entry')));
+        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_filter(array_column($theftLoot, 'entry')));
 
         foreach ($theftLoot as $l)
         {
@@ -882,7 +1008,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (isset($this->dummyNPCs[$l['entry']]))
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            $zoneId = $spawns[$l['entry']] ?? 0;
+            $zoneId = $spawns[$l['entry']] ?? null;
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
@@ -908,12 +1034,12 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #22 Salvaged', CLI::LOG_BLANK, true, true);
 
-        $salvageLoot = DB::World()->select(
-           'SELECT    src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
-            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef` FROM creature_template ct JOIN skinning_loot_template slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & ?d) AND ct.`skinloot` > 0) src
+        $salvageLoot = DB::World()->selectAssoc(
+           'SELECT    src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty"
+            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef` FROM creature_template ct JOIN skinning_loot_template slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & %i) AND ct.`skinloot` > 0) src
             LEFT JOIN item_template it ON src.`itemOrRef` > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY  `refOrItem`, src.`entry`',
-            NPC_TYPEFLAG_ENGINEERLOOT
+            NPC_TYPEFLAG_SKIN_WITH_ENGINEERING
         );
 
         if (!$salvageLoot)
@@ -922,7 +1048,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC, array_filter(array_column($salvageLoot, 'entry')));
+        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_filter(array_column($salvageLoot, 'entry')));
 
         foreach ($salvageLoot as $l)
         {
@@ -932,7 +1058,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (isset($this->dummyNPCs[$l['entry']]))
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            $zoneId = $spawns[$l['entry']] ?? 0;
+            $zoneId = $spawns[$l['entry']] ?? null;
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
@@ -958,9 +1084,9 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #23 Skinned', CLI::LOG_BLANK, true, true);
 
-        $skinLoot  = DB::World()->select(
-           'SELECT    src.`itemOrRef` AS `refOrItem`, src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(1) AS `qty`
-            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef` FROM creature_template ct JOIN skinning_loot_template slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & ?d) = 0 AND ct.`skinloot` > 0 AND ct.`type` <> 13) src
+        $skinLoot  = DB::World()->selectAssoc(
+           'SELECT    src.`itemOrRef` AS "refOrItem", src.`entry`, it.`class`, it.`subclass`, it.`spellid_1`, it.`spelltrigger_1`, it.`spellid_2`, it.`spelltrigger_2`, COUNT(DISTINCT src.`itemOrRef`) AS "qty"
+            FROM      (SELECT ct.`entry`, IF(slt.`Reference` > 0, -slt.`Reference`, slt.`Item`) `itemOrRef` FROM creature_template ct JOIN skinning_loot_template slt ON slt.`entry` = ct.`skinloot` WHERE (`type_flags` & %i) = 0 AND ct.`skinloot` > 0 AND ct.`type` <> 13) src
             LEFT JOIN item_template it ON src.`itemOrRef` > 0 AND src.`itemOrRef` = it.`entry`
             GROUP BY  `refOrItem`, src.`entry`',
             NPC_TYPEFLAG_SPECIALLOOT
@@ -972,7 +1098,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ?_spawns WHERE `type` = ?d AND `typeId`IN (?a) GROUP BY `typeId`', Type::NPC, array_filter(array_column($skinLoot, 'entry')));
+        $spawns = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, IF(COUNT(DISTINCT `areaId`) > 1, 0, `areaId`) FROM ::creature_spawns WHERE `typeId` IN %in GROUP BY `typeId`', array_filter(array_column($skinLoot, 'entry')));
 
         foreach ($skinLoot as $l)
         {
@@ -982,7 +1108,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (isset($this->dummyNPCs[$l['entry']]))
                 [$mode, $entry] = $this->dummyNPCs[$l['entry']];
 
-            $zoneId = $spawns[$l['entry']] ?? 0;
+            $zoneId = $spawns[$l['entry']] ?? null;
 
             if ($roi < 0 && !empty($this->refLoot[-$roi]))
             {
@@ -1008,13 +1134,15 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #4  Quest', CLI::LOG_BLANK, true, true);
 
-        $quests = DB::World()->select(
-           'SELECT   `spell` AS ARRAY_KEY, `id`, SUM(`qty`) AS `qty`, BIT_OR(`side`) AS `side`, IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS `zone`
-            FROM     (SELECT IF(`RewardSpell` = 0, `RewardDisplaySpell`, `RewardSpell`) AS `spell`,    `Id`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, GREATEST(`QuestSortID`, 0) AS `zone` FROM quest_template                                                    WHERE IF(`RewardSpell` = 0, `RewardDisplaySpell`, `RewardSpell`) > 0 GROUP BY `spell` UNION
-                      SELECT                                        qta.`SourceSpellId` AS `spell`, qt.`Id`, COUNT(1) AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, GREATEST(`QuestSortID`, 0) AS `zone` FROM quest_template qt JOIN quest_template_addon qta ON qta.ID = qt.ID WHERE qta.`SourceSpellId` > 0                                        GROUP BY `spell`) t
+        $quests = DB::World()->selectAssoc(
+           'SELECT   `spell` AS ARRAY_KEY, `ID` AS "id", SUM(`qty`) AS "qty", BIT_OR(`side`) AS "side", IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS "zone"
+            FROM     (SELECT IF(`RewardSpell` = 0, `RewardDisplaySpell`, `RewardSpell`) AS "spell",    `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template                                                    WHERE IF(`RewardSpell` = 0, `RewardDisplaySpell`, `RewardSpell`) > 0 UNION ALL
+                      SELECT                                        qta.`SourceSpellId` AS "spell", qt.`ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template qt JOIN quest_template_addon qta ON qta.ID = qt.ID WHERE qta.`SourceSpellId` > 0                                       ) t
+            WHERE    t.`ID` NOT IN %in
             GROUP BY `spell`',
             ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
-            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH
+            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
+            $this->disables[Type::QUEST] ?? [0]
         );
 
         if (!$quests)
@@ -1023,8 +1151,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ?_zones WHERE `id` IN (?a) AND `parentArea` > 0', array_filter(array_column($quests, 'zone')));
-        $qSpells    = DB::Aowow()->select('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN (?a) AND (`effect1Id` = ?d OR `effect2Id` = ?d OR `effect3Id` = ?d)',
+        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ::zones WHERE `id` IN %in AND `parentArea` > 0', array_filter(array_column($quests, 'zone')));
+        $qSpells    = DB::Aowow()->selectAssoc('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN %in AND (`effect1Id` = %i OR `effect2Id` = %i OR `effect3Id` = %i)',
             array_keys($quests), SPELL_EFFECT_LEARN_SPELL, SPELL_EFFECT_LEARN_SPELL, SPELL_EFFECT_LEARN_SPELL
         );
 
@@ -1038,7 +1166,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #6  Trainer', CLI::LOG_BLANK, true, true);
 
-        $tNpcs = DB::World()->select('SELECT `SpellID` AS ARRAY_KEY, cdt.`CreatureId` AS `entry`, COUNT(1) AS `qty` FROM trainer_spell ts JOIN creature_default_trainer cdt ON cdt.`TrainerId` = ts.`TrainerId` GROUP BY ARRAY_KEY');
+        $tNpcs = DB::World()->selectAssoc('SELECT `SpellID` AS ARRAY_KEY, cdt.`CreatureId` AS "entry", COUNT(1) AS "qty" FROM trainer_spell ts JOIN creature_default_trainer cdt ON cdt.`TrainerId` = ts.`TrainerId` GROUP BY ARRAY_KEY');
         if (!$tNpcs)
         {
             CLI::write('[source] spelltrainer() - trainer_spell contained no spell or creature_default_trainer no trainer.', CLI::LOG_WARN);
@@ -1047,7 +1175,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
         // note: for consistency you could check for boss dummys and get the zone where the trainer resides, but seriously. Whats wrong with you‽
 
-        $tSpells = DB::Aowow()->select('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN (?a)', array_keys($tNpcs));
+        $tSpells = DB::Aowow()->selectAssoc('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN %in', array_keys($tNpcs));
 
         // todo (med): this skips some spells (e.g. riding)
         foreach ($tNpcs as $spellId => $npc)
@@ -1078,7 +1206,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         CLI::write('[source] * #7  Discovery', CLI::LOG_BLANK, true, true);
 
         // 61756: Northrend Inscription Research (FAST QA VERSION);
-        if ($disco = DB::World()->selectCol('SELECT `spellId` FROM skill_discovery_template WHERE `reqSpell` <> ?d', 61756))
+        if ($disco = DB::World()->selectCol('SELECT `spellId` FROM skill_discovery_template WHERE `reqSpell` <> %i', 61756))
             foreach ($disco as $d)
                 $this->pushBuffer(Type::SPELL, $d, SRC_DISCOVERY);
     }
@@ -1087,11 +1215,11 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #9  Talent', CLI::LOG_BLANK, true, true);
 
-        $tSpells = DB::Aowow()->select(
+        $tSpells = DB::Aowow()->selectAssoc(
            'SELECT s.`id` AS ARRAY_KEY, s.`effect1Id`, s.`effect2Id`, s.`effect3Id`, s.`effect1TriggerSpell`, s.`effect2TriggerSpell`, s.`effect3TriggerSpell`
             FROM   dbc_talent t
             JOIN   dbc_spell s ON s.`id` = t.`rank1`
-            WHERE  t.`rank2` < 1 AND (t.`talentSpell` = 1 OR (s.`effect1Id` = ?d OR s.`effect2Id` = ?d OR s.`effect3Id` = ?d))',
+            WHERE  t.`rank2` < 1 AND (t.`talentSpell` = 1 OR (s.`effect1Id` = %i OR s.`effect2Id` = %i OR s.`effect3Id` = %i))',
             SPELL_EFFECT_LEARN_SPELL, SPELL_EFFECT_LEARN_SPELL, SPELL_EFFECT_LEARN_SPELL
         );
 
@@ -1117,7 +1245,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             if (!$recurse)
                 break;
 
-            $tSpells = DB::Aowow()->select('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN (?a)', array_keys($recurse));
+            $tSpells = DB::Aowow()->selectAssoc('SELECT `id` AS ARRAY_KEY, `effect1Id`, `effect2Id`, `effect3Id`, `effect1TriggerSpell`, `effect2TriggerSpell`, `effect3TriggerSpell` FROM dbc_spell WHERE `id` IN %in', array_keys($recurse));
         }
     }
 
@@ -1130,7 +1258,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         CLI::write('[source] * #10 Starter', CLI::LOG_BLANK, true, true);
 
         $pcis = DB::World()->selectCol('SELECT DISTINCT `skill` FROM playercreateinfo_skills');
-        $subSkills = DB::Aowow()->selectCol('SELECT `spellId` FROM dbc_skilllineability WHERE {(`skillLineId` IN (?a) AND `acquireMethod` = 2) OR} (`acquireMethod` = 1 AND (`reqSkillLevel` = 1 OR `skillLineId` = ?d)) GROUP BY `spellId`', $pcis ?: DBSIMPLE_SKIP, SKILL_FIRST_AID);
+        $subSkills = DB::Aowow()->selectCol('SELECT `spellId` FROM dbc_skilllineability WHERE %if', $pcis, '(`skillLineId` IN %in AND `acquireMethod` = 2) OR', $pcis, '%end (`acquireMethod` = 1 AND (`reqSkillLevel` = 1 OR `skillLineId` = %i)) GROUP BY `spellId`', SKILL_FIRST_AID);
         foreach ($subSkills as $s)
             $this->pushBuffer(Type::SPELL, $s, SRC_STARTER);
     }
@@ -1139,11 +1267,13 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #4  Quest', CLI::LOG_BLANK, true, true);
 
-        $quests = DB::World()->select(
-           'SELECT   `RewardTitle` AS ARRAY_KEY, `ID` AS `id`, SUM(`qty`) AS `qty`, BIT_OR(`side`) AS `side`, IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS `zone`
-            FROM     (SELECT `RewardTitle`, `ID`, 1 AS `qty`, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, IF(`AllowableRaces` & ?d AND NOT (`AllowableRaces` & ?d), ?d, ?d)) AS `side`, GREATEST(`QuestSortID`, 0) AS `zone` FROM quest_template WHERE `RewardTitle` > 0) q
+        $quests = DB::World()->selectAssoc(
+           'SELECT   `RewardTitle` AS ARRAY_KEY, `ID` AS "id", SUM(`qty`) AS "qty", BIT_OR(`side`) AS "side", IF(COUNT(DISTINCT `zone`) > 1, 0, `zone`) AS "zone"
+            FROM     (SELECT `RewardTitle`, `ID`, 1 AS "qty", IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, IF(`AllowableRaces` & %i AND NOT (`AllowableRaces` & %i), %i, %i)) AS "side", GREATEST(`QuestSortID`, 0) AS "zone" FROM quest_template WHERE `RewardTitle` > 0) q
+            WHERE    q.`Id` NOT IN %in
             GROUP BY `RewardTitle`',
-            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH
+            ChrRace::MASK_HORDE, ChrRace::MASK_ALLIANCE, SIDE_HORDE, ChrRace::MASK_ALLIANCE, ChrRace::MASK_HORDE, SIDE_ALLIANCE, SIDE_BOTH,
+            $this->disables[Type::QUEST] ?? [0]
         );
 
         if (!$quests)
@@ -1152,7 +1282,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             return;
         }
 
-        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ?_zones WHERE `id` IN (?a) AND parentArea > 0', array_filter(array_column($quests, 'zone')));
+        $areaParent = DB::Aowow()->selectCol('SELECT `id` AS ARRAY_KEY, `parentArea` FROM ::zones WHERE `id` IN %in AND parentArea > 0', array_filter(array_column($quests, 'zone')));
 
         foreach ($quests as $titleId => $q)
             $this->pushBuffer(Type::TITLE, $titleId, SRC_QUEST, $q['side'], $q['qty'] > 1 ? 0 : Type::QUEST, $q['id'], $areaParent[$q['zone']] ?? Game::$questSortFix[$q['zone']] ?? $q['zone']);
@@ -1162,10 +1292,10 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     {
         CLI::write('[source] * #12 Achievement', CLI::LOG_BLANK, true, true);
 
-        $sets = DB::World()->select(
-           'SELECT   `titleId` AS ARRAY_KEY, MIN(`ID`) AS `srcId`, NULLIF(MAX(`ID`), MIN(`ID`)) AS `altSrcId`
-            FROM     (SELECT `TitleA` AS `titleId`, `ID` FROM achievement_reward WHERE `TitleA` <> 0 UNION
-                      SELECT `TitleH` AS `titleId`, `ID` FROM achievement_reward WHERE `TitleH` <> 0) AS x
+        $sets = DB::World()->selectAssoc(
+           'SELECT   `titleId` AS ARRAY_KEY, MIN(`ID`) AS "srcId", NULLIF(MAX(`ID`), MIN(`ID`)) AS "altSrcId"
+            FROM     (SELECT `TitleA` AS "titleId", `ID` FROM achievement_reward WHERE `TitleA` <> 0 UNION
+                      SELECT `TitleH` AS "titleId", `ID` FROM achievement_reward WHERE `TitleH` <> 0) AS x
             GROUP BY `titleId`'
         );
 
@@ -1174,7 +1304,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             $this->pushBuffer(Type::TITLE, $tId, SRC_ACHIEVEMENT, 1, Type::ACHIEVEMENT, $set['srcId']);
 
             if ($set['altSrcId'])
-                DB::Aowow()->query('UPDATE ?_titles SET src12Ext = ?d WHERE id = ?d', $set['altSrcId'], $tId);
+                DB::Aowow()->qry('UPDATE ::titles SET src12Ext = %i WHERE id = %i', $set['altSrcId'], $tId);
         }
     }
 
@@ -1188,9 +1318,9 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
     private function itemset() : void
     {
-        // every item in ?_itemset needs a source. if so merge fields. if not it's not available.
+        // every item in ::itemset needs a source. if so merge fields. if not it's not available.
 
-        $sets = DB::Aowow()->select('SELECT `id` AS ARRAY_KEY, `contentGroup`, `item1`, `item2`, `item3`, `item4`, `item5`, `item6`, `item7`, `item8`, `item9`, `item10` FROM ?_itemset');
+        $sets = DB::Aowow()->selectAssoc('SELECT `id` AS ARRAY_KEY, `contentGroup`, `item1`, `item2`, `item3`, `item4`, `item5`, `item6`, `item7`, `item8`, `item9`, `item10` FROM ::itemset');
 
         $metaSrc = [];
         foreach ($sets as $id => $set)

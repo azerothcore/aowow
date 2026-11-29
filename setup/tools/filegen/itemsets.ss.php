@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -31,17 +33,17 @@ if (!CLI)
 // Create 'itemsets'-file for available locales
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'itemsets' => [[], CLISetup::ARGV_PARAM, 'Compiles available item sets used throughout the page to file.']
     );
 
-    protected $setupAfter   = [['itemset', 'spell'], []];
-    protected $requiredDirs = ['datasets/'];
-    protected $localized    = true;
+    protected array $setupAfter   = [['itemset', 'spell'], []];
+    protected array $requiredDirs = ['datasets/'];
+    protected bool  $localized    = true;
 
     public function generate() : bool
     {
-        $setList   = DB::Aowow()->Select('SELECT * FROM ?_itemset ORDER BY `refSetId` DESC');
+        $setList   = DB::Aowow()->selectAssoc('SELECT * FROM ::itemset ORDER BY `refSetId` DESC');
         $jsonBonus = [];
 
         foreach (CLISetup::$locales as $loc)
@@ -87,7 +89,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     $_spells[] = $set['spell'.$i];
                 }
 
-                // costy and locale-independant -> cache
+                // costy and locale-independent -> cache
                 if ($_spells)
                     $jsonBonus += (new SpellList(array(['s.id', $_spells])))->getStatGain();
 
@@ -99,7 +101,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if (!$itemQty || !$itemSpl || !isset($jsonBonus[$itemSpl]))
                         continue;
 
-                    if ($x = $jsonBonus[$itemSpl]->toJson(Stat::FLAG_ITEM))
+                    if ($x = $jsonBonus[$itemSpl]->toJson(Stat::FLAG_ITEM, false))
                     {
                         if (!isset($setbonus[$itemQty]))
                             $setbonus[$itemQty] = [];

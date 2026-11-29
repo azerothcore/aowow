@@ -1,4 +1,14 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    use \Aowow\Lang;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+
+    $iconOffset = 0;
+?>
 
     <div class="main" id="main">
         <div class="main-precontents" id="main-precontents"></div>
@@ -16,56 +26,63 @@
 
 <?php $this->brick('redButtons'); ?>
 
-                <h1 class="h1-icon"><?=$this->name; ?></h1>
+                <h1><?=$this->h1; ?></h1>
 
 <?php
-$this->brick('tooltip');
+    $this->brick('tooltip');
 
 if ($this->tools):
-    echo "                <div style=\"float: left; margin-right: 75px\">\n";
+    echo '                <div style="float: left; margin-right: 75px">'.PHP_EOL;
 endif;
 
 if ($this->reagents[1]):
+    $iconOffset += count($this->reagents[1]);
     $this->brick('reagentList', ['reagents' => $this->reagents[1], 'enhanced' => $this->reagents[0]]);
 endif;
 
 if ($this->tools):
-    echo "                </div>\n";
+    echo '                </div>'.PHP_EOL;
 
     if ($this->reagents[0]):
-        echo "                <div style=\"float: left\">\n";
+        echo '                <div style="float: left">'.PHP_EOL;
     endif;
 ?>
+
                 <h3><?=Lang::spell('tools'); ?></h3>
                 <table class="iconlist">
+
 <?php
-    foreach ($this->tools as $i => $t):
-        echo '                    <tr><th align="right" id="iconlist-icon'.($i + 1).'"></th><td><span class="q1"><a href="'.$t['url'].'">'.$t['name']."</a></span></td></tr>\n";
+    foreach ($this->tools as $icon):
+        echo $icon->renderContainer(20, $iconOffset, true);
     endforeach;
 ?>
+
                 </table>
                 <script type="text/javascript">
+
 <?php
-    foreach ($this->tools as $i => $t):
-        if (isset($t['itemId'])):
-            echo $this->fmtCreateIcon($i + 1, Type::ITEM, $t['itemId'], 20, 'iconlist-icon', size: 0);
-        endif;
+    foreach ($this->tools as $icon):
+        echo $icon->renderJS(20);
     endforeach;
 ?>
+
                 </script>
+
 <?php
     if ($this->reagents[0]):
-        echo "                </div>\n";
+        echo '                </div>'.PHP_EOL;
     endif;
 endif;
 ?>
+
                 <div class="clear"></div>
 
-<?php $this->brick('article'); ?>
-
 <?php
-if (!empty($this->transfer)):
-    echo "    <div class=\"pad\"></div>\n    ".$this->transfer."\n";
+    $this->brick('markup', ['markup' => $this->article]);
+
+if ($this->transfer):
+    echo '    <div class="pad"></div>'.PHP_EOL;
+    echo '    '.$this->transfer.PHP_EOL;
 endif;
 ?>
 
@@ -109,11 +126,11 @@ endif;
                     </tr>
                     <tr>
                         <th style="border-top: 0"><?=Lang::spell('_cost');?></th>
-                        <td style="border-top: 0"><?=(!empty($this->powerCost) ? $this->powerCost : Lang::spell('_none'));?></td>
+                        <td style="border-top: 0"><?=($this->powerCost ?: Lang::spell('_none'));?></td>
                     </tr>
                     <tr>
                         <th><?=Lang::spell('_range');?></th>
-                        <td><?=$this->range.' '.Lang::spell('_distUnit').' <small>('.$this->rangeName.')</small>';?></td>
+                        <td><?=$this->range.' <small>('.($this->rangeName ?: '<span class="q0">'.Lang::main('n_a').'</span>').')</small>';?></td>
                     </tr>
                     <tr>
                         <th><?=Lang::spell('_castTime');?></th>
@@ -124,21 +141,35 @@ endif;
                         <td><?=($this->cooldown ?: '<span class="q0">'.Lang::main('n_a').'</span>');?></td>
                     </tr>
                     <tr>
-                        <th><dfn title="<?=Lang::spell('_globCD').'">'.Lang::spell('_gcd');?></dfn></th>
+                        <th><dfn title="<?=Lang::spell('_globCD');?>"><?=Lang::spell('_gcd');?></dfn></th>
                         <td><?=$this->gcd;?></td>
                     </tr>
-<?php
-// not default values
-if ($this->scaling):
-?>
-                    <tr>
-                        <th><?=Lang::spell('_scaling');?></th>
-                        <td colspan="3">
 
 <?php
-    foreach ($this->scaling as $k => $v):
-        echo '                            '.Lang::spell('scaling', $k, [$v * 100])."<br>\n";
-    endforeach;
+if ($this->casterAura):
+?>
+                    <tr>
+                        <th><?=Lang::spell('casterAura');?></th>
+                        <td colspan="3">
+<?php
+    echo Lang::concat($this->casterAura, callback: function($x, $neg) {
+        return Lang::main($neg ? 'disallowed' : 'required', ['<div style="display:inline-block; line-height: 2.0em;"><a href="?spell='.$x[0].'"><span class="iconsmall"><ins style="background-image: url('.$this->gStaticUrl.'/images/wow/icons/small/'.$x[1].'.jpg);"></ins><del></del></span>'.$x[2].'</a></div>']);
+    });
+?>
+                        </td>
+                    </tr>
+<?php
+endif;
+
+if ($this->targetAura):
+?>
+                    <tr>
+                        <th><?=Lang::spell('targetAura');?></th>
+                        <td colspan="3">
+<?php
+    echo Lang::concat($this->targetAura, callback: function($x, $neg) {
+        return Lang::main($neg ? 'disallowed' : 'required', ['<div style="display:inline-block; line-height: 2.0em;"><a href="?spell='.$x[0].'"><span class="iconsmall"><ins style="background-image: url('.$this->gStaticUrl.'/images/wow/icons/small/'.$x[1].'.jpg);"></ins><del></del></span>'.$x[2].'</a></div>']);
+    });
 ?>
                         </td>
                     </tr>
@@ -147,33 +178,39 @@ endif;
 
 if ($this->stances):
 ?>
+
                     <tr>
                         <th><?=Lang::spell('_forms');?></th>
                         <td colspan="3"><?=$this->stances;?></td>
                     </tr>
+
 <?php
 endif;
 
 if ($this->items):
 ?>
+
                     <tr>
                         <th><?=Lang::game('requires2');?></th>
                         <td colspan="3"><?=$this->items;?></td>
                     </tr>
+
 <?php
 endif;
 
 $iconTabIdx = 0;
 foreach ($this->effects as $i => $e):
 ?>
+
                     <tr>
                         <th><?=Lang::spell('_effect').' #'.$i;?></th>
                         <td colspan="3" style="line-height: 17px">
+
 <?php
     echo '                            '.$e['name'];
 
     if ($e['footer']):
-        echo "<small><br>".implode("<br>", $e['footer'])."</small>\n";
+        echo '<small><br />'.implode('<br />', $e['footer']).'</small>'.PHP_EOL;
     endif;
 
     if ($e['markup']):
@@ -183,70 +220,67 @@ $WH.aE(window,\'load\',function(){$WH.ge(\'spelleffectmarkup-'.$i.'\').innerHTML
     endif;
 
     if ($e['icon']):
-        ['type' => $ty, 'typeId' => $ti, 'name' => $na, 'quality' => $qu, 'count' => $co] = $e['icon'];
 ?>
+
                             <table class="icontab">
                                 <tr>
-                                    <th id="icontab-icon<?=++$iconTabIdx;?>"></th>
-<?php
-        if ($qu):
-            echo '                                    <td><span class="q'.$qu.'">'.($na ? sprintf('<a href="?item=%d">%s</a>', $ti, $na) : Util::ucFirst(Lang::game('item')).' #'.$ti)."</span></td>\n";
-        else:
-            echo '                                    <td>'.($na ? sprintf('<a href="?spell=%d">%s</a>', $ti, $na) : Util::ucFirst(Lang::game('spell')).' #'.$ti)."</td>\n";
-        endif;
-?>
+                                    <?=$e['icon']->renderContainer(iconIdxOffset: $iconTabIdx); ?>
                                     <th></th><td></td>
                                 </tr>
                             </table>
                             <script type="text/javascript">
-                                <?=$this->fmtCreateIcon($iconTabIdx, $ty, $ti, num: $co);?>
+                                <?=$e['icon']->renderJS(); ?>
                             </script>
+
 <?php
     endif;
 
     if ($e['perfectItem']):
-        ['spellId' => $si, 'spellName' => $sn, 'itemId' => $ii, 'itemName' => $in, 'quality' => $qu, 'icon' => $ic, 'chance' => $ch] = $e['perfectItem'];
+        ['spellId' => $si, 'spellName' => $sn, 'item' => $it, 'icon' => $ic, 'chance' => $ch] = $e['perfectItem'];
 ?>
-                            <small><a href="?spell=<?=$si;?>" class="icontiny"><img src="<?=Cfg::get('STATIC_URL');?>/images/wow/icons/tiny/<?=$ic;?>.gif" align="absmiddle">
+
+                            <small><a href="?spell=<?=$si;?>" class="icontiny"><img src="<?=$this->gStaticUrl;?>/images/wow/icons/tiny/<?=$ic;?>.gif" align="absmiddle">
                                 <span class="tinyicontxt"><?=$sn;?></span></a><?=Lang::main('colon').' '.$ch.'%';?></small><table class="icontab">
-                            <tr><th id="icontab-icon<?=++$iconTabIdx;?>"></th><td><small><a href="?item=<?=$ii;?>" class="q<?=$qu;?>"><?=$in;?></a></small></td></tr></table>
+                            <?=$it->renderContainer(0, $iconTabIdx, true); ?></table>
 
                             <script type="text/javascript">//<![CDATA[
-                                <?=$this->fmtCreateIcon($iconTabIdx, Type::ITEM, $ii);?>
+                                <?=$it->renderJS(); ?>
                             //]]></script>
 
 <?php
     endif;
 
-    if (isset($e['modifies'])):
+    if ($e['modifies']):
 ?>
-                            <br><small><?=Lang::spell('_affected').Lang::main('colon');?></small>
+
+                            <br /><small><?=Lang::spell('_affected');?></small>
+
 <?php
-        for ($type = 0; $type < 2; $type++):
+        for ($type = 0; $type < 2; $type++):                // [classSpells, miscSpells]
             if (!$e['modifies'][$type])
                 continue;
 
             $folded   = false;
-            $iconData = [];
 
             if ($type && count($e['modifies'][0]))          // #effectspells-856451 < the number is ID from SpellEffect.db2 (not available in 3.3.5a, use effectIdx instead)
                 echo '<a href="javascript:" class="disclosure-off" onclick="return g_disclose($(\'#effectspells-'.$i.'\')[0], this);">'.Lang::spell('_seeMore').'</a><div id="effectspells-'.$i.'" style="display: none">';
 
             echo '<table class="icontab">';
 
-            foreach ($e['modifies'][$type] as $idx => [$id, $name, $minRank, $maxRank]):
+            foreach ($e['modifies'][$type] as $idx => [$icon, $ranks]):
                 if (!$idx || !($idx % 3))
-                    echo "<tr".($folded ? ' style="display:none;"' : '').">";
+                    echo '<tr'.($folded ? ' style="display:none;"' : '').'>';
 
-                $iconData[] = [++$iconTabIdx, $id];
-                echo "<th id=\"icontab-icon".$iconTabIdx."\"></th><td><a href=\"?spell=".$id."\">".($type ? $name : "<b>".$name."</b>")."</a>".($minRank != $maxRank ? "<br><small>(".Lang::spell('_rankRange', [$minRank, $maxRank]).")</small>" : '')."</td>\n";
+                $icon->renderContainer(iconIdxOffset: $iconTabIdx); // just to assign iconOffset
+                echo '<th id="icontab-icon'.$iconTabIdx.'"></th><td><a href="?spell='.$icon->typeId.'">'.($type ? $icon->text : '<b>'.$icon->text.'</b>').'</a>'.($ranks ? '<br /><small>('.Lang::spell('_rankRange', $ranks).')</small>' : '').'</td>'.PHP_EOL;
 
                 if ($idx == count($e['modifies'][$type]) - 1 || !(($idx + 1) % 3))
-                    echo "</tr>";
+                    echo '</tr>';
 
                 if ($idx == 17 && count($e['modifies'][$type]) > 21):
                     $folded = true;
 ?>
+
                 <tr class="icontab-revealer">
                     <td colspan="6">
                         <a onclick="$(this).closest('table').addClass('show-all')">
@@ -254,18 +288,22 @@ $WH.aE(window,\'load\',function(){$WH.ge(\'spelleffectmarkup-'.$i.'\').innerHTML
                         </a>
                     </td>
                 </tr>
+
 <?php
                 endif;
 
             endforeach;
 ?>
+
                             </table>
 
                             <script type="text/javascript">//<![CDATA[
+
 <?php
-            foreach ($iconData as [$idx, $spell])
-                echo $this->fmtCreateIcon($idx, Type::SPELL, $spell, 32, size: 0);
+            foreach ($e['modifies'][$type] as [$icon, ])
+                echo $icon->renderJS(32);
 ?>
+
                             //]]></script>
 
 <?php
@@ -275,31 +313,40 @@ $WH.aE(window,\'load\',function(){$WH.ge(\'spelleffectmarkup-'.$i.'\').innerHTML
         endfor;
     endif;
 ?>
+
                         </td>
                     </tr>
+
 <?php
 endforeach;
+
+if ($this->attributes):
 ?>
+
                     <tr>
                         <th><?=Lang::game('flags');?></th>
                             <td colspan="3" style="line-height:17px">
                                 <ul style="margin:0"><?php
-foreach ($this->attributes as $cr):
-    echo '<li><a href="?spells&filter=cr='.$cr.';crs=1;crv=0">'.Lang::spell('attributes', $cr).'</a></li>';
-endforeach;
+    foreach ($this->attributes as $a):
+        echo $a ? '<li>'.$a.'</li>' : '</ul><hr style="margin: 10px 25px"><ul style="margin:0">';
+    endforeach;
 ?></ul>
                         </td>
                     </tr>
+
+<?php endif; ?>
+
                 </table>
 
                 <h2 class="clear"><?=Lang::main('related');?></h2>
             </div>
 
 <?php
-$this->brick('lvTabs', ['relTabs' => true]);
+$this->brick('lvTabs');
 
 $this->brick('contribute');
 ?>
+
             <div class="clear"></div>
         </div><!-- main-contents -->
     </div><!-- main -->

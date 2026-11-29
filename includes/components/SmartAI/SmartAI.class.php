@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -10,7 +12,9 @@ trait SmartHelper
 {
     private function resolveGuid(int $type, int $guid) : ?int
     {
-        if ($_ = DB::Aowow()->selectCell('SELECT `typeId` FROM ?_spawns WHERE `type` = ?d AND `guid` = ?d', $type, $guid))
+        if ($type == Type::NPC && ($_ = DB::Aowow()->selectCell('SELECT `typeId` FROM ::creature_spawns WHERE `guid` = %i', $guid)))
+            return $_;
+        else if ($type == Type::OBJECT && ($_ = DB::Aowow()->selectCell('SELECT `typeId` FROM ::objects_spawns WHERE `guid` = %i', $guid)))
             return $_;
 
         trigger_error('SmartAI::resolveGuid - failed to resolve guid '.$guid.' of type '.$type, E_USER_WARNING);
@@ -19,14 +23,10 @@ trait SmartHelper
 
     private function numRange(int $min, int $max, bool $isTime) : string
     {
-        if (!$min && !$max)
-            return '';
+        if ($isTime)
+            return Util::createNumRange($min, $max, ' &ndash; ', fn($x) => DateTime::formatTimeElapsedFloat($x));
 
-        $str = $isTime ? Util::formatTime($min, true) : $min;
-        if ($max > $min)
-            $str .= ' &ndash; '.($isTime ? Util::formatTime($max, true) : $max);
-
-        return $str;
+        return Util::createNumRange($min, $max, ' &ndash; ') ?: 0;
     }
 
     private function formatTime(int $time, int $_, bool $isMilliSec) : string
@@ -34,11 +34,17 @@ trait SmartHelper
         if (!$time)
             return '';
 
-        return Util::formatTime($time * ($isMilliSec ? 1 : 1000), false);
+        return DateTime::formatTimeElapsedFloat($time * ($isMilliSec ? 1 : 1000));
     }
 
     private function castFlags(int $flags) : string
     {
+        if ($x = ($flags & ~SmartAI::CAST_FLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::castFlags - unknown SmartCastFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= SmartAI::CAST_FLAG_VALIDATE;
+        }
+
         $cf = [];
         for ($i = 1; $i <= SmartAI::CAST_FLAG_COMBAT_MOVE; $i <<= 1)
             if (($flags & $i) && ($x = Lang::smartAI('castFlags', $i)))
@@ -49,6 +55,12 @@ trait SmartHelper
 
     private function npcFlags(int $flags) : string
     {
+        if ($x = ($flags & ~NPC_FLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::npcFlags - unknown NpcFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= NPC_FLAG_VALIDATE;
+        }
+
         $nf = [];
         for ($i = 1; $i <= NPC_FLAG_MAILBOX; $i <<= 1)
             if (($flags & $i) && ($x = Lang::npc('npcFlags', $i)))
@@ -59,6 +71,12 @@ trait SmartHelper
 
     private function dynFlags(int $flags) : string
     {
+        if ($x = ($flags & ~UNIT_DYNFLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::dynFlags - unknown unit dynFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= UNIT_DYNFLAG_VALIDATE;
+        }
+
         $df = [];
         for ($i = 1; $i <= UNIT_DYNFLAG_TAPPED_BY_ALL_THREAT_LIST; $i <<= 1)
             if (($flags & $i) && ($x = Lang::unit('dynFlags', $i)))
@@ -69,6 +87,12 @@ trait SmartHelper
 
     private function goFlags(int $flags) : string
     {
+        if ($x = ($flags & ~GO_FLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::goFlags - unknown GameobjectFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= GO_FLAG_VALIDATE;
+        }
+
         $gf = [];
         for ($i = 1; $i <= GO_FLAG_DESTROYED; $i <<= 1)
             if (($flags & $i) && ($x = Lang::gameObject('goFlags', $i)))
@@ -79,6 +103,12 @@ trait SmartHelper
 
     private function spawnFlags(int $flags) : string
     {
+        if ($x = ($flags & ~SmartAI::SPAWN_FLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::spawnFlags - unknown SmartSpawnFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= SmartAI::SPAWN_FLAG_VALIDATE;
+        }
+
         $sf = [];
         for ($i = 1; $i <= SmartAI::SPAWN_FLAG_NOSAVE_RESPAWN; $i <<= 1)
             if (($flags & $i) && ($x = Lang::smartAI('spawnFlags', $i)))
@@ -89,6 +119,18 @@ trait SmartHelper
 
     private function unitFlags(int $flags, int $flags2) : string
     {
+        if ($x = ($flags & ~UNIT_FLAG_VALIDATE))
+        {
+            trigger_error('SmartAI::unitFlags - unknown UnitFlags '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags &= UNIT_FLAG_VALIDATE;
+        }
+
+        if ($x = ($flags2 & ~UNIT_FLAG2_VALIDATE))
+        {
+            trigger_error('SmartAI::unitFlags - unknown UnitFlags2 '.Util::asBin($x).' set on id #'.$this->id, E_USER_NOTICE);
+            $flags2 &= UNIT_FLAG2_VALIDATE;
+        }
+
         $field = $flags2 ? 'flags2' : 'flags';
         $max   = $flags2 ? UNIT_FLAG2_ALLOW_CHEAT_SPELLS : UNIT_FLAG_UNK_31;
         $uf    = [];
@@ -167,56 +209,89 @@ trait SmartHelper
     {
         return Lang::getMagicSchools($x);
     }
+
+
+    /********************************/
+    /* string conditionals handling */
+    /********************************/
+
+    public const string CONDITIONAL_PATTERN = '/\(([^\)]*?)\)(?<!\\\\)\?(.*?)(?<!\\\\):(.*?)(?<!\\\\);/';
+
+    private const array ESC_PAIRS = array(
+        '\\' => '',   '?' => '\?',
+        ':'  => '\:', ';' => '\;'
+    );
+
+    public static function escapeForConditional(string $text)
+    {
+        return strtr($text, self::ESC_PAIRS);
+    }
+
+    public static function unescapeForConditional(string $text)
+    {
+        // skip the '' => '\\' replacement
+        return strtr($text, array_flip(array_filter(self::ESC_PAIRS)));
+    }
 }
 
 class SmartAI
 {
-    public const SRC_TYPE_CREATURE    = 0;
-    public const SRC_TYPE_OBJECT      = 1;
-    public const SRC_TYPE_AREATRIGGER = 2;
-    public const SRC_TYPE_ACTIONLIST  = 9;
+    public const int SRC_TYPE_CREATURE    = 0;
+    public const int SRC_TYPE_OBJECT      = 1;
+    public const int SRC_TYPE_AREATRIGGER = 2;
+    public const int SRC_TYPE_ACTIONLIST  = 9;
 
-    public const CAST_FLAG_INTERRUPT_PREV = 0x01;           // Interrupt any spell casting
-    public const CAST_FLAG_TRIGGERED      = 0x02;           // Triggered (this makes spell cost zero mana and have no cast time)
-//  public const CAST_FORCE_CAST          = 0x04;           // Forces cast even if creature is out of mana or out of range
-//  public const CAST_NO_MELEE_IF_OOM     = 0x08;           // Prevents creature from entering melee if out of mana or out of range
-//  public const CAST_FORCE_TARGET_SELF   = 0x10;           // the target to cast this spell on itself
-    public const CAST_FLAG_AURA_MISSING   = 0x20;           // Only casts the spell if the target does not have an aura from the spell
-    public const CAST_FLAG_COMBAT_MOVE    = 0x40;           // Prevents combat movement if cast successful. Allows movement on range, OOM, LOS
+    public const int CAST_FLAG_INTERRUPT_PREV = 0x01;       // Interrupt any spell casting
+    public const int CAST_FLAG_TRIGGERED      = 0x02;       // Triggered (this makes spell cost zero mana and have no cast time)
+ // public const int CAST_FORCE_CAST          = 0x04;       // Forces cast even if creature is out of mana or out of range
+ // public const int CAST_NO_MELEE_IF_OOM     = 0x08;       // Prevents creature from entering melee if out of mana or out of range
+ // public const int CAST_FORCE_TARGET_SELF   = 0x10;       // the target to cast this spell on itself
+    public const int CAST_FLAG_AURA_MISSING   = 0x20;       // Only casts the spell if the target does not have an aura from the spell
+    public const int CAST_FLAG_COMBAT_MOVE    = 0x40;       // Prevents combat movement if cast successful. Allows movement on range, OOM, LOS
+    public const int CAST_FLAG_VALIDATE       = self::CAST_FLAG_INTERRUPT_PREV | self::CAST_FLAG_TRIGGERED | self::CAST_FLAG_AURA_MISSING | self::CAST_FLAG_COMBAT_MOVE;
 
-    public const REACT_PASSIVE    = 0;
-    public const REACT_DEFENSIVE  = 1;
-    public const REACT_AGGRESSIVE = 2;
-    public const REACT_ASSIST     = 3;
+    public const int REACT_PASSIVE    = 0;
+    public const int REACT_DEFENSIVE  = 1;
+    public const int REACT_AGGRESSIVE = 2;
+    public const int REACT_ASSIST     = 3;
 
-    public const SUMMON_TIMED_OR_DEAD_DESPAWN   = 1;
-    public const SUMMON_TIMED_OR_CORPSE_DESPAWN = 2;
-    public const SUMMON_TIMED_DESPAWN           = 3;
-    public const SUMMON_TIMED_DESPAWN_OOC       = 4;
-    public const SUMMON_CORPSE_DESPAWN          = 5;
-    public const SUMMON_CORPSE_TIMED_DESPAWN    = 6;
-    public const SUMMON_DEAD_DESPAWN            = 7;
-    public const SUMMON_MANUAL_DESPAWN          = 8;
+    public const int SUMMON_TIMED_OR_DEAD_DESPAWN   = 1;
+    public const int SUMMON_TIMED_OR_CORPSE_DESPAWN = 2;
+    public const int SUMMON_TIMED_DESPAWN           = 3;
+    public const int SUMMON_TIMED_DESPAWN_OOC       = 4;
+    public const int SUMMON_CORPSE_DESPAWN          = 5;
+    public const int SUMMON_CORPSE_TIMED_DESPAWN    = 6;
+    public const int SUMMON_DEAD_DESPAWN            = 7;
+    public const int SUMMON_MANUAL_DESPAWN          = 8;
 
-    public const TEMPLATE_BASIC          = 0;               //
-    public const TEMPLATE_CASTER         = 1;               //  +JOIN: target_param1 as castFlag
-    public const TEMPLATE_TURRET         = 2;               //  +JOIN: target_param1 as castflag
-    public const TEMPLATE_PASSIVE        = 3;               //
-    public const TEMPLATE_CAGED_GO_PART  = 4;               //
-    public const TEMPLATE_CAGED_NPC_PART = 5;               //
+    public const int TEMPLATE_BASIC          = 0;           //
+    public const int TEMPLATE_CASTER         = 1;           //  +JOIN: target_param1 as castFlag
+    public const int TEMPLATE_TURRET         = 2;           //  +JOIN: target_param1 as castflag
+    public const int TEMPLATE_PASSIVE        = 3;           //
+    public const int TEMPLATE_CAGED_GO_PART  = 4;           //
+    public const int TEMPLATE_CAGED_NPC_PART = 5;           //
 
-    public const SPAWN_FLAG_NONE           = 0x00;
-    public const SPAWN_FLAG_IGNORE_RESPAWN = 0x01;          // onSpawnIn - ignore & reset respawn timer
-    public const SPAWN_FLAG_FORCE_SPAWN    = 0x02;          // onSpawnIn - force additional spawn if already in world
-    public const SPAWN_FLAG_NOSAVE_RESPAWN = 0x04;          // onDespawn - remove respawn time
+    public const int SPAWN_FLAG_NONE           = 0x00;
+    public const int SPAWN_FLAG_IGNORE_RESPAWN = 0x01;      // onSpawnIn - ignore & reset respawn timer
+    public const int SPAWN_FLAG_FORCE_SPAWN    = 0x02;      // onSpawnIn - force additional spawn if already in world
+    public const int SPAWN_FLAG_NOSAVE_RESPAWN = 0x04;      // onDespawn - remove respawn time
+    public const int SPAWN_FLAG_VALIDATE       = self::SPAWN_FLAG_IGNORE_RESPAWN | self::SPAWN_FLAG_FORCE_SPAWN | self::SPAWN_FLAG_NOSAVE_RESPAWN;
 
     private array $jsGlobals  = [];
     private array $rawData    = [];
     private array $result     = [];
     private array $tabs       = [];
     private array $itr        = [];
+    private array $quotes     = [];
 
-    private array  $quotes    = [];
+    public string $css = <<<CSS
+        #smartai-generic .grid { clear:left; display: grid; }
+        #smartai-generic .tabbed-contents { padding:0px; clear:left; }
+        #smartai-generic .grid thead,
+        #smartai-generic .grid tbody,
+        #smartai-generic .grid tr { display: contents; }
+        #sai { display: grid; }
+    CSS;
 
     // misc data
     public readonly int    $baseEntry;                      // I'm a timed action list belonging to this entry
@@ -229,24 +304,28 @@ class SmartAI
         $this->title              = $miscData['title']              ?? '';
         $this->teleportTargetArea = $miscData['teleportTargetArea'] ?? 0;
 
-        $raw = DB::World()->select(
-            'SELECT   `id`, `link`,
-                      `event_type`, `event_phase_mask`, `event_chance`, `event_flags`, `event_param1`, `event_param2`, `event_param3`, `event_param4`, `event_param5`,
-                      `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`,
-                      `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`
-             FROM     smart_scripts
-             WHERE    `entryorguid` = ?d AND `source_type` = ?d
-             ORDER BY `id` ASC',
+        if ($this->baseEntry)                               // my parent handles base css
+            $this->css = '';
+
+        $raw = DB::World()->selectAssoc(
+           'SELECT   `id`, `link`,
+                     `event_type`,  `event_param1`,  `event_param2`,  `event_param3`,  `event_param4`,  `event_param5`, `event_phase_mask`, `event_chance`, `event_flags`,
+                     `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`,
+                     `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`
+            FROM     smart_scripts
+            WHERE    `entryorguid` = %i AND `source_type` = %i
+            ORDER BY `id` ASC',
             $this->entry, $this->srcType);
 
         foreach ($raw as $r)
         {
             $this->rawData[$r['id']] = array(
-                'id'     => $r['id'],
-                'link'   => $r['link'],
-                'event'  => new SmartEvent($r['id'], $r['event_type'], $r['event_phase_mask'], $r['event_chance'], $r['event_flags'], [$r['event_param1'], $r['event_param2'], $r['event_param3'], $r['event_param4'], $r['event_param5']], $this),
-                'action' => new SmartAction($r['id'], $r['action_type'], [$r['action_param1'], $r['action_param2'], $r['action_param3'], $r['action_param4'], $r['action_param5'], $r['action_param6']], $this),
-                'target' => new SmartTarget($r['id'], $r['target_type'], [$r['target_param1'], $r['target_param2'], $r['target_param3'], $r['target_param4']], [$r['target_x'], $r['target_y'], $r['target_z'], $r['target_o']], $this)
+                'id'        => $r['id'],
+                'link'      => $r['link'],
+                'event'     => new SmartEvent($r['id'], $r['event_type'], $r['event_phase_mask'], $r['event_chance'], $r['event_flags'], [$r['event_param1'], $r['event_param2'], $r['event_param3'], $r['event_param4'], $r['event_param5']], $this),
+                'action'    => new SmartAction($r['id'], $r['action_type'], [$r['action_param1'], $r['action_param2'], $r['action_param3'], $r['action_param4'], $r['action_param5'], $r['action_param6']], $this),
+                'target'    => new SmartTarget($r['id'], $r['target_type'], [$r['target_param1'], $r['target_param2'], $r['target_param3'], $r['target_param4']], [$r['target_x'], $r['target_y'], $r['target_z'], $r['target_o']], $this),
+                'condition' => (new Conditions())->getBySource(Conditions::SRC_SMART_EVENT, $r['id'] + 1, $entry, $srcType)
             );
         }
     }
@@ -266,17 +345,19 @@ class SmartAI
             SmartAction::ACTION_MOUNT_TO_ENTRY_OR_MODEL => [1 => $npcId]
         );
 
-        if ($npcGuids = DB::Aowow()->selectCol('SELECT `guid` FROM ?_spawns WHERE `type` = ?d AND `typeId` = ?d', Type::NPC, $npcId))
-            if ($groups = DB::World()->selectCol('SELECT `pool_entry` FROM pool_creature WHERE `guid` IN (?a)', $npcGuids))
+        if ($npcGuids = DB::Aowow()->selectCol('SELECT `guid` FROM ::creature_spawns WHERE `typeId` = %i', $npcId))
+            if ($groups = DB::World()->selectCol('SELECT `groupId` FROM spawn_group WHERE `spawnType` = 0 AND `spawnId` IN %in', $npcGuids))
                 foreach ($groups as $g)
                     $lookup[SmartAction::ACTION_SPAWN_SPAWNGROUP][1] = $g;
 
         $result = self::getActionOwner($lookup, $typeFilter);
 
         // can skip lookups for SmartAction::ACTION_SUMMON_CREATURE_GROUP as creature_summon_groups already contains summoner info
-        if ($sgs = DB::World()->select('SELECT `summonerType` AS "0", `summonerId` AS "1" FROM creature_summon_groups WHERE `entry` = ?d', $npcId))
+        $summonTypeMap = [SUMMONER_TYPE_CREATURE => Type::NPC, SUMMONER_TYPE_GAMEOBJECT => Type::OBJECT];
+        if ($sgs = DB::World()->selectAssoc('SELECT `summonerType` AS "0", `summonerId` AS "1" FROM creature_summon_groups WHERE `entry` = %i', $npcId))
             foreach ($sgs as [$type, $typeId])
-                $result[$type][] = $typeId;
+                if ($t = $summonTypeMap[$type] ?? 0)
+                    $result[$t][] = $typeId;
 
         return $result;
     }
@@ -290,8 +371,8 @@ class SmartAI
             SmartAction::ACTION_SUMMON_GO => [1 => $objectId]
         );
 
-        if ($objGuids = DB::Aowow()->selectCol('SELECT `guid` FROM ?_spawns WHERE `type` = ?d AND `typeId` = ?d', Type::OBJECT, $objectId))
-            if ($groups = DB::World()->selectCol('SELECT `pool_entry` FROM pool_gameobject WHERE `guid` IN (?a)', $objGuids))
+        if ($objGuids = DB::Aowow()->selectCol('SELECT `guid` FROM ::objects_spawns WHERE `typeId` = %i', $objectId))
+            if ($groups = DB::World()->selectCol('SELECT `groupId` FROM spawn_group WHERE `spawnType` = 1 AND `spawnId` IN %in', $objGuids))
                 foreach ($groups as $g)
                     $lookup[SmartAction::ACTION_SPAWN_SPAWNGROUP][1] = $g;
 
@@ -348,38 +429,62 @@ class SmartAI
                 break;
         }
 
+        $where = $qParts = [];
         foreach ($lookup as $action => $params)
         {
-            $aq = '(`action_type` = '.(int)$action.' AND (';
             $pq = [];
+            $aq = [DB::AND, [['`action_type` = %i', $action], [DB::OR, &$pq]]];
             foreach ($params as $idx => $p)
-                $pq[] = '`action_param'.(int)$idx.'` = '.(int)$p;
+                $pq[] = ["`action_param$idx` = %i", $p];
 
-            if ($pq)
-                $qParts[] = $aq.implode(' OR ', $pq).'))';
+            $qParts[] = $aq;
+            unset($pq);
         }
 
-        $smartS = DB::World()->select(sprintf('SELECT `source_type` AS "0", `entryOrGUID` AS "1" FROM smart_scripts WHERE (%s){ AND `source_type` IN (?a)}', $qParts ? implode(' OR ', $qParts) : '0'), $genFilter ?: DBSIMPLE_SKIP);
+        if ($genFilter)
+            $where[] = ['`source_type` IN %in', $genFilter];
+        if ($qParts)
+            $where[] = [DB::OR, $qParts];
+
+        $smartS = DB::World()->selectAssoc('SELECT `source_type` AS "0", `entryOrGUID` AS "1" FROM smart_scripts WHERE %and', $where ?: [0]);
 
         // filter for TAL shenanigans
         if ($smartTAL = array_filter($smartS, fn($x) => $x[0] == self::SRC_TYPE_ACTIONLIST))
         {
             $smartS = array_diff_key($smartS, $smartTAL);
 
-            $q = [];
+            $q = $where = [];
             foreach ($smartTAL as [, $eog])
             {
                 // SmartAction::ACTION_CALL_TIMED_ACTIONLIST
-                $q[] = '`action_type` = '.SmartAction::ACTION_CALL_TIMED_ACTIONLIST.' AND `action_param1` = '.$eog;
+                $q[] = [DB::AND, array(
+                    ['`action_type` = %i', SmartAction::ACTION_CALL_TIMED_ACTIONLIST],
+                    ['`action_param1` = %i', $eog]
+                )];
 
                 // SmartAction::ACTION_CALL_RANDOM_TIMED_ACTIONLIST
-                $q[] = '`action_type` = '.SmartAction::ACTION_CALL_RANDOM_TIMED_ACTIONLIST.' AND (`action_param1` = '.$eog.' OR `action_param2` = '.$eog.' OR `action_param3` = '.$eog.' OR `action_param4` = '.$eog.' OR `action_param5` = '.$eog.')';
+                $q[] = [DB::AND, array(
+                    ['`action_type` = %i', SmartAction::ACTION_CALL_RANDOM_TIMED_ACTIONLIST],
+                    ['`action_param1` = %i', $eog],
+                    ['`action_param2` = %i', $eog],
+                    ['`action_param3` = %i', $eog],
+                    ['`action_param4` = %i', $eog],
+                    ['`action_param5` = %i', $eog]
+                )];
 
                 // SmartAction::ACTION_CALL_RANDOM_RANGE_TIMED_ACTIONLIST
-                $q[] = '`action_type` = '.SmartAction::ACTION_CALL_RANDOM_RANGE_TIMED_ACTIONLIST.' AND `action_param1` <= '.$eog.' AND `action_param2` >= '.$eog;
+                $q[] = [DB::AND, array(
+                    ['`action_type` = %i', SmartAction::ACTION_CALL_RANDOM_RANGE_TIMED_ACTIONLIST],
+                    ['%i BETWEEN `action_param1` AND `action_param2`', $eog]
+                )];
             }
 
-            if ($_ = DB::World()->select(sprintf('SELECT `source_type` AS "0", `entryOrGUID` AS "1" FROM smart_scripts WHERE ((%s)){ AND `source_type` IN (?a)}', $q ? implode(') OR (', $q) : '0'), $talFilter ?: DBSIMPLE_SKIP))
+            if ($talFilter)
+                $where[] = ['`source_type` IN %in', $talFilter];
+            if ($q)
+                $where[] = [DB::OR, $q];
+
+            if ($_ = DB::World()->selectAssoc('SELECT `source_type` AS "0", `entryOrGUID` AS "1" FROM smart_scripts WHERE %and', $where ?: [0]))
                 $smartS = array_merge($smartS, $_);
         }
 
@@ -388,21 +493,19 @@ class SmartAI
         {
             $smartS = array_diff_key($smartS, $smartG);
 
-            $q = [];
+            $npcGuids = $objectGuids = [];
             foreach ($smartG as [$st, $eog])
             {
                 if ($st == self::SRC_TYPE_CREATURE)
-                    $q[] = '`type` = '.Type::NPC.' AND `guid` = '.-$eog;
+                    $npcGuids[] = -$eog;
                 else if ($st == self::SRC_TYPE_OBJECT)
-                    $q[] = '`type` = '.Type::OBJECT.' AND `guid` = '.-$eog;
+                    $objectGuids[] = -$eog;
             }
 
-            if ($q)
-            {
-                $owner = DB::Aowow()->select(sprintf('SELECT `type`, `typeId` FROM ?_spawns WHERE (%s)', implode(') OR (', $q)));
-                foreach ($owner as $o)
-                    $result[$o['type']][] = $o['typeId'];
-            }
+            if ($npcGuids && ($_ = DB::Aowow()->selectCol('SELECT `typeId` FROM ::creature_spawns WHERE `guid` IN %in', $npcGuids)))
+                $result[Type::NPC] = $_;
+            if ($objectGuids && ($_ = DB::Aowow()->selectCol('SELECT `typeId` FROM ::objects_spawns WHERE `guid` IN %in', $objectGuids)))
+                $result[Type::OBJECT] = $_;
         }
 
         foreach ($smartS as [$st, $eog])
@@ -432,21 +535,22 @@ class SmartAI
             SmartAction::ACTION_SPAWN_SPAWNGROUP        => [1]
         );
 
-        $result = self::getOwnerAction($srcType, $entry, $lookup, $moreInfo);
+        $moreInfo = [];
+        $result   = self::getOwnerAction($srcType, $entry, $lookup, $moreInfo);
 
         // can skip lookups for SmartAction::ACTION_SUMMON_CREATURE_GROUP as creature_summon_groups already contains summoner info
         if ($srcType == self::SRC_TYPE_CREATURE || $srcType == self::SRC_TYPE_OBJECT)
         {
             $st = $srcType == self::SRC_TYPE_CREATURE ? SUMMONER_TYPE_CREATURE : SUMMONER_TYPE_GAMEOBJECT;
-            if ($csg = DB::World()->selectCol('SELECT `entry` FROM creature_summon_groups WHERE `summonerType` = ?d AND `summonerId` = ?d', $st, $entry))
+            if ($csg = DB::World()->selectCol('SELECT `entry` FROM creature_summon_groups WHERE `summonerType` = %i AND `summonerId` = %i', $st, $entry))
                 $result = array_merge($result, $csg);
         }
 
         if (!empty($moreInfo[SmartAction::ACTION_SPAWN_SPAWNGROUP]))
         {
             $grp = $moreInfo[SmartAction::ACTION_SPAWN_SPAWNGROUP];
-            if ($sgs = DB::World()->selectCol('SELECT `spawnId` FROM spawn_group WHERE `spawnType` = ?d AND `groupId` IN (?a)', SUMMONER_TYPE_CREATURE, $grp))
-                if ($ids = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ?_spawns WHERE `type` = ?d AND `guid` IN (?a)', Type::NPC, $sgs))
+            if ($sgs = DB::World()->selectCol('SELECT `spawnId` FROM spawn_group WHERE `spawnType` = %i AND `groupId` IN %in', SUMMONER_TYPE_CREATURE, $grp))
+                if ($ids = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ::creature_spawns WHERE `guid` IN %in', $sgs))
                     $result = array_merge($result, $ids);
         }
 
@@ -461,13 +565,14 @@ class SmartAI
             SmartAction::ACTION_SPAWN_SPAWNGROUP => [1]
         );
 
-        $result = self::getOwnerAction($srcType, $entry, $lookup, $moreInfo);
+        $moreInfo = [];
+        $result   = self::getOwnerAction($srcType, $entry, $lookup, $moreInfo);
 
         if (!empty($moreInfo[SmartAction::ACTION_SPAWN_SPAWNGROUP]))
         {
             $grp = $moreInfo[SmartAction::ACTION_SPAWN_SPAWNGROUP];
-            if ($sgs = DB::World()->selectCol('SELECT `spawnId` FROM spawn_group WHERE `spawnType` = ?d AND `groupId` IN (?a)', SUMMONER_TYPE_GAMEOBJECT, $grp))
-                if ($ids = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ?_spawns WHERE `type` = ?d AND `guid` IN (?a)', Type::OBJECT, $sgs))
+            if ($sgs = DB::World()->selectCol('SELECT `spawnId` FROM spawn_group WHERE `spawnType` = %i AND `groupId` IN %in', SUMMONER_TYPE_GAMEOBJECT, $grp))
+                if ($ids = DB::Aowow()->selectCol('SELECT DISTINCT `typeId` FROM ::objects_spawns WHERE `guid` IN %in', $sgs))
                     $result = array_merge($result, $ids);
         }
 
@@ -478,7 +583,6 @@ class SmartAI
     {
         // action => paramIdx with spellIds
         $lookup = array(
-            self::SRC_TYPE_CREATURE   => [1],
             SmartAction::ACTION_CAST         => [1],
             SmartAction::ACTION_ADD_AURA     => [1],
             SmartAction::ACTION_INVOKER_CAST => [1],
@@ -504,9 +608,9 @@ class SmartAI
         if ($entry < 0)                                     // no lookup by GUID
             return [];
 
-        $actionQuery = 'SELECT `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6` FROM smart_scripts WHERE `source_type` = ?d AND `action_type` IN (?a) AND `entryOrGUID` IN (?a)';
+        $actionQuery = 'SELECT `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6` FROM smart_scripts WHERE `source_type` = %i AND `action_type` IN %in AND `entryOrGUID` IN %in';
 
-        $smartScripts = DB::World()->select($actionQuery, $sourceType, array_merge(array_keys($lookup), SmartAction::ACTION_ALL_TIMED_ACTION_LISTS), [$entry]);
+        $smartScripts = DB::World()->selectAssoc($actionQuery, $sourceType, array_merge(array_keys($lookup), SmartAction::ACTION_ALL_TIMED_ACTION_LISTS), [$entry]);
         $smartResults = [];
         $smartTALs    = [];
         foreach ($smartScripts as $s)
@@ -535,7 +639,7 @@ class SmartAI
 
         if ($smartTALs)
         {
-            if ($TALActList = DB::World()->select($actionQuery, self::SRC_TYPE_ACTIONLIST, array_keys($lookup), $smartTALs))
+            if ($TALActList = DB::World()->selectAssoc($actionQuery, self::SRC_TYPE_ACTIONLIST, array_keys($lookup), $smartTALs))
             {
                 foreach ($TALActList as $e)
                 {
@@ -558,7 +662,7 @@ class SmartAI
     /* Structured Lisview Display */
     /******************************/
 
-    private function &iterate() : Generator
+    private function &iterate() : \Generator
     {
         reset($this->rawData);
 
@@ -578,10 +682,9 @@ class SmartAI
         if ($this->result)
             return true;
 
-        $hidePhase  =
-        $hideChance = true;
+        $visibleCols = (1 << 0) | (1 << 2) | (1 << 4);
 
-        foreach ($this->iterate() as $id => $__)
+        foreach ($this->iterate() as $__)
         {
             $rowIdx = Util::createHash(8);
 
@@ -595,52 +698,59 @@ class SmartAI
             $evtBody = str_replace(['#target#', '#rowIdx#'], [$this->itr['target']->process(), $rowIdx], $evtBody);
             $actBody = str_replace(['#target#', '#rowIdx#'], [$this->itr['target']->process(), $rowIdx], $actBody);
 
-            if (!$this->itr['event']->hasPhases())
-                $hidePhase = false;
+            if ($this->itr['event']->hasPhases())
+                $visibleCols |= (1 << 1);
 
             if ($this->itr['event']->chance != 100)
-                $hideChance = false;
+                $visibleCols |= (1 << 3);
+
+            if ($this->itr['condition']->prepare())
+            {
+                $visibleCols |= (1 << 5);
+                Util::mergeJsGlobals($this->jsGlobals, $this->itr['condition']->getJSGlobals());
+            }
 
             $this->result[] = array(
                 $this->itr['id'],
                 implode(', ', Util::mask2bits($this->itr['event']->phaseMask, 1)),
-                $evtBody.($evtFooter ? '[div float=right margin=0px clear=both][i][small class=q0]'.$evtFooter.'[/small][/i][/div]' : null),
+                $evtBody.($evtFooter ? '[div float=right margin=0px clear=both width=100% align=right][i][small class=q0]'.$evtFooter.'[/small][/i][/div]' : ''),
                 $this->itr['event']->chance.'%',
-                $actBody.($actFooter ? '[div float=right margin=0px clear=both][i][small class=q0]'.$actFooter.'[/small][/i][/div]' : null)
+                $actBody.($actFooter ? '[div float=right margin=0px clear=both width=100% align=right][i][small class=q0]'.$actFooter.'[/small][/i][/div]' : ''),
+                $this->itr['condition']->toMarkupTag()
             );
         }
 
         $th = array(
-            '#'      => 16,
-            'Phase'  => 32,
-            'Event'  => 350,
-            'Chance' => 24,
-            'Action' => 0
+            ['#' ,        '24px'],
+            ['Phase',     '48px'],
+            ['Event',     '30%%'],
+            ['Chance',    '60px'],
+            ['Action',    'auto'],
+            ['Condition', 'auto']
         );
 
-        if ($hidePhase)
+        for ($i = 0, $j = count($th); $i < $j; $i++)
         {
-            unset($th['Phase']);
-            foreach ($this->result as &$r)
-                unset($r[1]);
-        }
-        unset($r);
+            if ($visibleCols & (1 << $i))
+                continue;
 
-        if ($hideChance)
-        {
-            unset($th['Chance']);
+            unset($th[$i]);
             foreach ($this->result as &$r)
-                unset($r[3]);
-        }
-        unset($r);
+                unset($r[$i]);
 
-        $tbl = '[tr]';
-        foreach ($th as $n => $w)
-            $tbl .= '[td header '.($w ? 'width='.$w.'px' : null).']'.$n.'[/td]';
-        $tbl .= '[/tr]';
+            unset($r);
+        }
+
+        $tblId = Util::createHash(12);
+
+        $this->css .= "\n#tbl-".$tblId." { grid-template-columns: ".implode(' ', array_column($th, 1))."; }";
+
+        $tbl = '[tr]' . array_reduce(array_column($th, 0), fn($out, $n) => $out .= '[td header]'.$n.'[/td]', '') . '[/tr]';
 
         foreach ($this->result as $r)
             $tbl .= '[tr][td]'.implode('[/td][td]', $r).'[/td][/tr]';
+
+        $tbl = '[table id=tbl-'.$tblId.' class=grid]'.$tbl.'[/table]';
 
         if ($this->srcType == self::SRC_TYPE_ACTIONLIST)
             $this->tabs[$this->entry] = $tbl;
@@ -650,32 +760,31 @@ class SmartAI
         return true;
     }
 
-    public function getMarkdown() : string
+    public function getMarkup() : ?Markup
     {
         # id | event (footer phase) | chance | action + target
 
         if (!$this->rawData)
-            return '';
+            return null;
 
-        $return = '[style]#text-generic .grid { clear:left; } #text-generic .tabbed-contents { padding:0px; clear:left; }[/style][pad][h3][toggler id=sai]SmartAI'.$this->title.'[/toggler][/h3][div id=sai clear=left]%s[/div]';
+        $wrapper = '%s';
+        $return  = '[style]'.strtr($this->css, "\n", ' ').'[/style][pad][h3][toggler id=sai]SmartAI'.$this->title.'[/toggler][/h3][div id=sai clear=left]%s[/div]';
+        $tabs    = '';
         if (count($this->tabs) > 1)
         {
-            $wrapper = '[tabs name=sai width=942px]%s[/tabs]';
-            $return  = '[script]function TalTabClick(id) { $(\'#dsf67g4d-sai\').find(\\\'[href=\\\\\'#sai-actionlist-\' + id + \'\\\\\']\\\').click(); }[/script]' . $return;
-            $tabs    = '';
+            $wrapper = '[tabs name=sai]%s[/tabs]';
+            $return  = "[script]function TalTabClick(id) { $('#dsf67g4d-sai').find('[href=\'#sai-actionlist-' + id + '\']').click(); }[/script]" . $return;
             foreach ($this->tabs as $guid => $data)
             {
-                $buff = '[tab name=\"'.($guid ? 'ActionList #'.$guid : 'Main').'\"][table class=grid width=940px]'.$data.'[/table][/tab]';
+                $buff = '[tab name="'.($guid ? 'ActionList #'.$guid : 'Main').'"]'.$data.'[/tab]';
                 if ($guid)
                     $tabs .= $buff;
                 else
                     $tabs = $buff . $tabs;
             }
-
-            return sprintf($return, sprintf($wrapper, $tabs));
         }
-        else
-            return sprintf($return, '[table class=grid width=940px]'.$this->tabs[0].'[/table]');
+
+        return new Markup(sprintf($return, sprintf($wrapper, $tabs ?: $this->tabs[0])), ['allow' => Markup::CLASS_ADMIN], 'smartai-generic');
     }
 
     public function addJsGlobals(array $jsg) : void

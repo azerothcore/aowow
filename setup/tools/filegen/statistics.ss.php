@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -10,13 +12,22 @@ if (!CLI)
 // Create 'statistics'-file in datasets
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'statistics' => [[], CLISetup::ARGV_PARAM, 'Compiles player stats into file for the character profiler tool.']
     );
 
-    protected $worldDependency = ['player_class_stats'];
-    protected $dbcSourceFiles  = ['gtchancetomeleecrit', 'gtchancetomeleecritbase', 'gtchancetospellcrit', 'gtchancetospellcritbase', 'gtoctregenhp', 'gtregenmpperspt', 'gtregenhpperspt'];
-    protected $requiredDirs    = ['datasets/'];
+    protected array $worldDependency = ['player_class_stats', 'player_race_stats', 'playercreateinfo'];
+    protected array $dbcSourceFiles  = ['gtchancetomeleecrit', 'gtchancetomeleecritbase', 'gtchancetospellcrit', 'gtchancetospellcritbase', 'gtoctregenhp', 'gtregenmpperspt', 'gtregenhpperspt'];
+    protected array $requiredDirs    = ['datasets/'];
+
+    // AC stores class stats per level and a flat modifier per race; the stats of a race/class pair are their sum
+    // level 1 stats of each race: lowest value over the classes it can play
+    private const BASE_STATS_QUERY =
+       'SELECT    pci.`race` AS ARRAY_KEY,
+                  MIN(pcs.`Strength` + prs.`Strength`), MIN(pcs.`Agility` + prs.`Agility`), MIN(pcs.`Stamina` + prs.`Stamina`), MIN(pcs.`Intellect` + prs.`Intellect`), MIN(pcs.`Spirit` + prs.`Spirit`)
+        FROM      playercreateinfo pci
+        JOIN      player_class_stats pcs ON pcs.`Class` = pci.`class` AND pcs.`Level` = 1
+        JOIN      player_race_stats  prs ON prs.`Race`  = pci.`race`';
 
     public function generate() : bool
     {
@@ -71,7 +82,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         );
 
         foreach ($dataz as $class => &$data)
-            $data[2] = array_values(DB::Aowow()->selectRow('SELECT mle.chance*100 cMle, spl.chance*100 cSpl FROM dbc_gtchancetomeleecritbase mle, dbc_gtchancetospellcritbase spl WHERE mle.idx = spl.idx AND mle.idx = ?d', $class - 1));
+            $data[2] = array_values(DB::Aowow()->selectRow('SELECT mle.chance*100 cMle, spl.chance*100 cSpl FROM dbc_gtchancetomeleecritbase mle, dbc_gtchancetospellcritbase spl WHERE mle.idx = spl.idx AND mle.idx = %i', $class - 1));
 
         return $dataz;
     }
@@ -79,24 +90,9 @@ CLISetup::registerSetup("build", new class extends SetupScript
     // { str, agi, sta, int, spi, raceMod1, raceMod2 }
     private function race() : array
     {
-        // $raceData = DB::World()->select('SELECT `race` AS ARRAY_KEY, MIN(`str`), MIN(`agi`), MIN(`sta`), MIN(`inte`), MIN(`spi`) FROM player_levelstats WHERE `level` = 1 GROUP BY `race` ORDER BY `race` ASC');
-        // foreach ($raceData as &$rd)
-        //     $rd = array_values($rd + [[], []]);
-
-        // where did i get this data again..?
-        // { str, agi, sta, int, spi, raceMod1, raceMod2 }
-        $raceData = array(
-            1 => [20, 20, 20, 20, 20, [], []],
-            2 => [23, 17, 22, 17, 23, [], []],
-            3 => [22, 16, 23, 19, 19, [], []],
-            4 => [17, 25, 19, 20, 20, [], []],
-            5 => [19, 18, 21, 18, 25, [], []],
-            6 => [25, 15, 22, 15, 22, [], []],
-            7 => [15, 23, 19, 24, 20, [], []],
-            8 => [21, 22, 21, 16, 21, [], []],
-            10 => [17, 22, 18, 24, 19, [], []],
-            11 => [21, 17, 19, 21, 22, [], []]
-        );
+        $raceData = DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' GROUP BY pci.`race` ORDER BY pci.`race` ASC');
+        foreach ($raceData as &$rd)
+            $rd = array_values($rd + [[], []]);
 
         $racials = new SpellList(array(['typeCat', -4], ['reqClassMask', 0]));
         $allMods = $racials->getProfilerMods();
@@ -106,7 +102,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 continue;
 
             // if there is ever a case where a racial is shared between races i don't want to know about it!
-            $raceId = log($racials->getEntry($spellId)['reqRaceMask'], 2) + 1;
+            $raceId = intVal(log($racials->getEntry($spellId)['reqRaceMask'], 2) + 1);
             if (!isset($raceData[$raceId]))
                 continue;
 
@@ -138,65 +134,34 @@ CLISetup::registerSetup("build", new class extends SetupScript
         foreach ($critToDodge as $class => $mod)
         {
             // humans can't be hunter, shaman, druids (use tauren here)
-
-            // TC
-            // if (in_array($class, [3, 7, 11]))
-            //     $offset = array_values(DB::World()->selectRow('SELECT MIN(`str`), MIN(`agi`), MIN(`sta`), MIN(`inte`), MIN(`spi`) FROM player_levelstats WHERE `level` = 1 AND `race` = 6'));
-            // else
-            //     $offset = array_values(DB::World()->selectRow('SELECT MIN(`str`), MIN(`agi`), MIN(`sta`), MIN(`inte`), MIN(`spi`) FROM player_levelstats WHERE `level` = 1 AND `race` = 1'));
-
-            // AC
             if (in_array($class, [3, 7, 11]))
-                $offset = [25, 15, 22, 15, 22];
+                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE pci.`race` = 6 GROUP BY pci.`race`')[6]);
             else
-                $offset = [20, 20, 20, 20, 20];
+                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE pci.`race` = 1 GROUP BY pci.`race`')[1]);
 
-            $gtData = DB::Aowow()->select(
-               'SELECT mlecrt.idx - ?d AS ARRAY_KEY, mlecrt.chance * 100, splcrt.chance * 100, mlecrt.chance * 100 * ?f, baseHP5.ratio * 1, extraHP5.ratio * 1
+            $gtData = DB::Aowow()->selectAssoc(
+               'SELECT mlecrt.idx - %i AS ARRAY_KEY, mlecrt.chance * 100, splcrt.chance * 100, mlecrt.chance * 100 * %f, baseHP5.ratio * 1, extraHP5.ratio * 1
                 FROM   dbc_gtchancetomeleecrit mlecrt
                 JOIN   dbc_gtchancetospellcrit splcrt ON splcrt.idx   = mlecrt.idx
                 JOIN   dbc_gtoctregenhp baseHP5       ON baseHP5.idx  = mlecrt.idx
                 JOIN   dbc_gtregenhpperspt extraHP5   ON extraHP5.idx = mlecrt.idx
-                WHERE  mlecrt.idx BETWEEN ?d AND ?d',
+                WHERE  mlecrt.idx BETWEEN %i AND %i',
                 (($class - 1) * 100) - 1,                                   // class-offset
                 $mod,
                 (($class - 1) * 100) + 0,                                   // lvl 1
                 (($class - 1) * 100) + 79                                   // lvl 80
             );
 
-            // TC
-            // $rows = DB::World()->select(
-            //    'SELECT   pls.level AS ARRAY_KEY,
-            //              pls.str - ?d, pls.agi - ?d, pls.sta - ?d, pls.inte - ?d, pls.spi - ?d,
-            //              pcls.basehp, IF(pcls.basemana <> 0, pcls.basemana, 100)
-            //     FROM     player_levelstats pls
-            //     JOIN     player_classlevelstats pcls ON pls.level = pcls.level AND pls.class = pcls.class
-            //     WHERE    pls.race = ?d AND
-            //              pls.class = ?d
-            //     ORDER BY pls.level ASC',
-            //     $offset[0], $offset[1], $offset[2], $offset[3], $offset[4],
-            //     in_array($class, [3, 7, 11]) ? 6 : 1,
-            //     $class
-            // );
-
-            // AC
-            $rows = DB::World()->select(
-                'SELECT
-                    pcs.Level AS ARRAY_KEY,
-                    0 as Strength, pcs.Agility - ?d, pcs.Stamina - ?d, pcs.Intellect - ?d, pcs.Spirit - ?d,
-                    pcs.BaseHP, IF(pcs.BaseMana <> 0, pcs.BaseMana, 100)
-                FROM
-                    player_class_stats pcs
-                WHERE
-                    pcs.Class = ?d
-                ORDER BY pcs.Level ASC',
-
-                // IF(pcs.Strength - ?d <= 0, 0, pcs.Strength - ?d),
-
-                // WHERE pls.race = ?d AND 
-
-                $offset[0], /* $offset[0], */ $offset[1], $offset[2], $offset[3], $offset[4],
-                // in_array($class, [3, 7, 11]) ? 6 : 1,
+            $rows = DB::World()->selectAssoc(
+               'SELECT   pcs.`Level` AS ARRAY_KEY,
+                         pcs.`Strength` + prs.`Strength` - %i, pcs.`Agility` + prs.`Agility` - %i, pcs.`Stamina` + prs.`Stamina` - %i, pcs.`Intellect` + prs.`Intellect` - %i, pcs.`Spirit` + prs.`Spirit` - %i,
+                         pcs.`BaseHP`, IF(pcs.`BaseMana` <> 0, pcs.`BaseMana`, 100)
+                FROM     player_class_stats pcs
+                JOIN     player_race_stats prs ON prs.`Race` = %i
+                WHERE    pcs.`Class` = %i
+                ORDER BY pcs.`Level` ASC',
+                $offset[0], $offset[1], $offset[2], $offset[3], $offset[4],
+                in_array($class, [3, 7, 11]) ? 6 : 1,
                 $class
             );
 
@@ -213,13 +178,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
     // content of gtRegenMPPerSpt.dbc
     private function level() : array
     {
-        return DB::Aowow()->selectCol('SELECT idx-99 AS ARRAY_KEY, ratio FROM dbc_gtregenmpperspt WHERE idx >= 100 AND idx < 100 + ?d', MAX_LEVEL);
+        return DB::Aowow()->selectCol('SELECT idx-99 AS ARRAY_KEY, ratio FROM dbc_gtregenmpperspt WHERE idx >= 100 AND idx < 100 + %i', MAX_LEVEL);
     }
 
     // profession perks ... too lazy to formulate a search algorithm for two occurences
     private function skills() : array
     {
-        // DB::Aowow()->select(
+        // DB::Aowow()->selectAssoc(
         //    'SELECT sk.id AS "skillId", sla.reqSkillLevel, s.effect1AuraId AS "auraId", s.effect1MiscValue, s.effect1BasePoints + s.effect1DieSides AS "qty"
         //     FROM   dbc_skilllineability sla
         //     JOIN   dbc_skillline sk ON sk.id = sla.skilllineid

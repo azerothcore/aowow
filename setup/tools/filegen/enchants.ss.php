@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -51,13 +53,13 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'enchants' => [[], CLISetup::ARGV_PARAM, 'Compiles enchantment effects to file for the item comparison tool and profiler tool.']
     );
 
-    protected $setupAfter   = [['items', 'spell', 'itemenchantment', 'icons', 'source'], []];
-    protected $requiredDirs = ['datasets/'];
-    protected $localized    = true;
+    protected array $setupAfter   = [['items', 'spell', 'itemenchantment', 'icons', 'source'], []];
+    protected array $requiredDirs = ['datasets/'];
+    protected bool  $localized    = true;
 
     public function generate() : bool
     {
@@ -65,34 +67,34 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $slotPointer   = [13, 17, 15, 15, 13, 17, 17, 13, 17, null, 17, null, null, 13, null, 13, null, null, null, null, 17];
 
         $castItems     = [];
-        $enchantSpells = DB::Aowow()->select(
+        $enchantSpells = DB::Aowow()->selectAssoc(
            'SELECT    s.`id` AS ARRAY_KEY,
                       `effect1MiscValue`,
                       `equippedItemClass`, `equippedItemInventoryTypeMask`, `equippedItemSubClassMask`,
                       `skillLine1`,
-                      IFNULL(i.`name`, ?) AS "iconString",
+                      IFNULL(i.`name`, %s) AS "iconString",
                       `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`
-            FROM      ?_spell s
-            LEFT JOIN ?_icons i ON i.`id` = s.`iconId`
-            WHERE     `effect1Id` = ?d AND
+            FROM      ::spell s
+            LEFT JOIN ::icons i ON i.`id` = s.`iconId`
+            WHERE     `effect1Id` = %i AND
                       `name_loc0` NOT LIKE "QA%"',
             DEFAULT_ICON, SPELL_EFFECT_ENCHANT_ITEM
         );
 
         $enchIds = array_column($enchantSpells, 'effect1MiscValue');
 
-        $enchantments = new EnchantmentList(array(['id', $enchIds], Cfg::get('SQL_LIMIT_NONE')));
+        $enchantments = new EnchantmentList(array(['id', $enchIds]));
         if ($enchantments->error)
         {
-            CLI::write('[enchants] Required table ?_itemenchantment seems to be empty!', CLI::LOG_ERROR);
+            CLI::write('[enchants] Required table ::itemenchantment seems to be empty!', CLI::LOG_ERROR);
             CLI::write();
             return false;
         }
 
-        $castItems = new ItemList(array(['spellId1', array_keys($enchantSpells)], ['src.typeId', null, '!'], Cfg::get('SQL_LIMIT_NONE')));
+        $castItems = new ItemList(array(['spellId1', array_keys($enchantSpells)], ['src.typeId', null, '!']));
         if ($castItems->error)
         {
-            CLI::write('[enchants] Required table ?_items seems to be empty!', CLI::LOG_ERROR);
+            CLI::write('[enchants] Required table ::items seems to be empty!', CLI::LOG_ERROR);
             CLI::write();
             return false;
         }
@@ -201,10 +203,10 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     if ($cI->getField('quality') > $ench['quality'])
                         $ench['quality'] = $cI->getField('quality');
 
-                    if ($cI->getField('requiredClass') > 0)
+                    if ($rc = $cI->getField('requiredClass'))
                     {
-                        $ench['classes'] = $cI->getField('requiredClass');
-                        $ench['jsonequip']['classes'] = $cI->getField('requiredClass');
+                        $ench['classes'] = $rc;
+                        $ench['jsonequip']['classes'] = $rc;
                     }
 
                     if (!isset($ench['jsonequip']['reqlevel']))

@@ -2,11 +2,12 @@
 <?php
 
 if (PHP_SAPI !== 'cli')
-    die("this script must be run from CLI\n");
+    die('this script must be run from CLI'.PHP_EOL);
 if (PHP_SAPI === 'cli' && getcwd().DIRECTORY_SEPARATOR.'aowow' != __FILE__)
-    die("this script must be run from the aowow root directory\n");
+    die('this script must be run from the aowow root directory'.PHP_EOL);
 
-require 'includes/kernel.php';
-require 'setup/setup.php';
+require_once 'includes/kernel.php';
+
+require_once 'setup/setup.php';
 
 ?>

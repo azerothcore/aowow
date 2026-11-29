@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -13,19 +15,19 @@ if (!CLI)
 
 CLISetup::registerUtility(new class extends UtilityScript
 {
-    public $argvOpts = ['db'];
-    public $optGroup = CLISetup::OPT_GRP_SETUP;
+    public array $argvOpts = ['db'];
+    public int   $optGroup = CLISetup::OPT_GRP_SETUP;
 
-    public const COMMAND     = 'database';
-    public const DESCRIPTION = 'Set up DB connection.';
-    public const PROMPT      = 'Please enter your database credentials.';
-    public const NOTE_ERROR  = 'could not establish connection to:';
+    public const string COMMAND     = 'database';
+    public const string DESCRIPTION = 'Set up DB connection.';
+    public const string PROMPT      = 'Please enter your database credentials.';
+    public const string NOTE_ERROR  = 'could not establish connection to:';
 
-    private const CONFIG_FILE = 'config/config.php';
+    private const string CONFIG_FILE = 'config/config.php';
 
-    private $databases = ['aowow', 'world', 'auth', 'characters'];
-    private $config    = [];
-    private $dbFields  = array(
+    private array $databases = ['aowow', 'world', 'auth', 'characters'];
+    private array $config    = [];
+    private array $dbFields  = array(
         'host'   => ['Server Host',   false],
         'user'   => ['User',          false],
         'pass'   => ['Password',      true ],
@@ -33,14 +35,14 @@ CLISetup::registerUtility(new class extends UtilityScript
         'prefix' => ['Table prefix',  false]
     );
 
-    private $icons   = ['Normal[0]', 'PvP', null, null, 'Normal[4]', 'RP', null, 'RP-PvP'];
-    private $regions = array(
+    private array $icons     = ['Normal[0]', 'PvP', null, null, 'Normal[4]', 'RP', null, 'RP-PvP'];
+    private array $regions   = array(
         null, 'Development', 'United States', 'Oceanic', 'Latin America', 'Tournament (Americas)', 'Korea',  'Tournament (Korea)', 'English', 'German', 'French', 'Spanish', 'Russian', 'Tournament (EU)', 'Taiwan', 'Tournament (Taiwan)', 'China',
         25 => 'Tournament (China)', 26 => 'Test Server', 27 => 'Tournament (Test Server)', 28 => 'QA Server', 30 => 'Test Server 2'
     );
 
     // args: null, null, null, null // nnnn
-    public function run(&$args) : bool
+    public function run(array &$args) : bool
     {
         if (!$this->config && file_exists(self::CONFIG_FILE))
         {
@@ -83,8 +85,8 @@ CLISetup::registerUtility(new class extends UtilityScript
                     {
                         CLI::write();
                         if (!DB::isConnectable(DB_AUTH) || !$this->test())
-                            CLI::write('[db] auth server not yet set up.', CLI::LOG_ERROR);
-                        else if ($realms = DB::Auth()->select('SELECT `id` AS "0", `name` AS "1", `icon` AS "2", `timezone` AS "3", `allowedSecurityLevel` AS "4" FROM realmlist'))
+                            CLI::write('[db] auth db not yet set up.', CLI::LOG_ERROR);
+                        else if ($realms = DB::Auth()->selectAssoc('SELECT `id` AS "0", `name` AS "1", `icon` AS "2", `timezone` AS "3", `allowedSecurityLevel` AS "4" FROM realmlist'))
                         {
                             $tbl = [['Realm Id', 'Name', 'Type', 'Region', 'GMLevel', 'Status']];
                             foreach ($realms as [$id, $name, $icon, $region, $level])
@@ -214,15 +216,15 @@ CLISetup::registerUtility(new class extends UtilityScript
                 switch ($idx)
                 {
                     case DB_AOWOW:
-                        if (DB::Aowow()->selectCell('SHOW TABLES LIKE ?', 'aowow_dbversion'))
+                        if (DB::Aowow()->selectCell('SHOW TABLES LIKE %s', 'aowow_dbversion'))
                             Cfg::load();                    // first time load after successful db setup
                         else
                             $error[] = ' * '.$what.': doesn\'t seem to contain aowow tables!';
                         break;
                     case DB_WORLD:
-                        if (!DB::World()->selectCell('SHOW TABLES LIKE ?', 'version'))
+                        if (!DB::World()->selectCell('SHOW TABLES LIKE %s', 'version'))
                             $error[] = ' * '.$what.': doesn\'t seem to contain TrinityCore world tables!';
-                        else if (DB::World()->selectCell('SELECT `cache_id` FROM `version`') < TDB_WORLD_MINIMUM_VER)
+                        else if (($v = DB::World()->selectRow('SELECT `db_version`, `cache_id` FROM `version`')) && !self::isAzerothCore($v['db_version']) && $v['cache_id'] < TDB_WORLD_MINIMUM_VER)
                             $error[] = ' * '.$what.': TDB world db is structurally outdated! (min rev.: '.CLI::bold(TDB_WORLD_MINIMUM_VER).')';
                         break;
                     default:
@@ -236,7 +238,13 @@ CLISetup::registerUtility(new class extends UtilityScript
         return empty($error);
     }
 
-    private function testDB($idx, $name, $dbInfo)
+    // AzerothCore keeps its own numbering in version.cache_id, so the TDB revision checks don't apply
+    private static function isAzerothCore(string $dbVersion) : bool
+    {
+        return str_contains($dbVersion, 'ACDB');
+    }
+
+    private function testDB(int $idx, string $name, array $dbInfo) : array
     {
         $buff = ['['.CLI::bold($idx).']', $name];
 
@@ -253,9 +261,9 @@ CLISetup::registerUtility(new class extends UtilityScript
                 switch ($idx)
                 {
                     case DB_AOWOW:
-                        if (DB::Aowow()->selectCell('SHOW TABLES LIKE ?', 'aowow_dbversion'))
+                        if (DB::Aowow()->selectCell('SHOW TABLES LIKE %s', 'aowow_dbversion'))
                         {
-                            if ($date = DB::Aowow()->selectCell('SELECT `date` FROM ?_dbversion'))
+                            if ($date = DB::Aowow()->selectCell('SELECT `date` FROM ::dbversion'))
                             {
                                 $note = 'AoWoW DB version @ ' . date(Util::$dateFormatInternal, $date);
                                 $ok   = true;
@@ -264,10 +272,10 @@ CLISetup::registerUtility(new class extends UtilityScript
                                 $note = CLI::yellow('AoWoW DB version empty! Import of DB dump failed?');
                         }
                         else
-                            $note = CLI::yellow('DB test failed to find dbversion table. setup/db_structure.sql not yet imported?');
+                            $note = CLI::yellow('DB test failed to find dbversion table. ').CLI::bold('setup/sql/01-db_structure.sql').CLI::yellow(' not yet imported?');
                         break;
                     case DB_WORLD:
-                        if (DB::World()->selectCell('SHOW TABLES LIKE ?', 'version'))
+                        if (DB::World()->selectCell('SHOW TABLES LIKE %s', 'version'))
                         {
                             [$vString, $vNo] = DB::World()->selectRow('SELECT `db_version` AS "0", `cache_id` AS "1" FROM `version`');
                             if (strpos($vString, 'TDB') === 0)
@@ -282,12 +290,15 @@ CLISetup::registerUtility(new class extends UtilityScript
                                     $ok   = true;
                                 }
                             }
-                            else if (strpos($vString, 'ACDB') === 0)
-                                $note = CLI::yellow('DB test found AzerothCore DB version. AzerothCore DB structure is not supported!');
+                            else if (self::isAzerothCore($vString))
+                            {
+                                $note = 'AzerothCore DB version @ ' . $vString;
+                                $ok   = true;
+                            }
                             else
                                 $note = CLI::yellow('DB test found unexpected vendor in expected version table. Uhh.. Good Luck..!?');
                         }
-                        else if (DB::World()->selectCell('SHOW TABLES LIKE ?', 'db_version'))
+                        else if (DB::World()->selectCell('SHOW TABLES LIKE %s', 'db_version'))
                             $note = CLI::yellow('DB test found MaNGOS styled version table. MaNGOS DB structure is not supported!');
                         else
                             $note = CLI::yellow('DB test failed to find version table. TrinityDB world not yet imported?');
@@ -307,15 +318,21 @@ CLISetup::registerUtility(new class extends UtilityScript
             $buff[] = $dbInfo['prefix'] ? 'pre.: '.$dbInfo['prefix'] : '';
             $buff[] = $note;
         }
+        else if ($idx == DB_AUTH)
+            $buff[] = CLI::bold('<optional>');
         else
-            $buff[] = CLI::bold('<empty>');
+            $buff[] = CLI::bold('<required>');
 
         return $buff;
     }
 
     public function writeCLIHelp() : bool
     {
-        CLI::write('  Remember to use the correct Realm Id from '.CLI::bold('`logon`.`realmlist`').' when connecting to your characters DB.', -1, false);
+        CLI::write('  Connecting to '.CLI::bold('`auth`').' is optional and only required when using the character profiler tool or using the game accounts for login.', -1, false);
+        CLI::write();
+        CLI::write('  Connecting to '.CLI::bold('`characters`').' is optional and only required when using the character profiler tool.', -1, false);
+        CLI::write('    Remember to use the correct Realm Id from '.CLI::bold('`auth`.`realmlist`').' when connecting to your characters DB.', -1, false);
+        CLI::write();
         CLI::write('  To remove a db entry edit it and leave all fields empty.', -1, false);
         CLI::write();
         CLI::write();

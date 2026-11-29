@@ -18,12 +18,17 @@ Also, this project is not meant to be used for commercial puposes of any kind!
 
 ## Requirements
 
-- Webserver running PHP ≥ 8.2 including extensions:
+- Webserver running PHP ≥ 8.4 including extensions:
   - SimpleXML
   - GD
   - Mysqli
   - mbString
+  - fileinfo
+  - intl
+  - GMP (to log in with AzerothCore accounts)
 - MySQL ≥ 5.7.0 OR MariaDB ≥ 10.6.4 OR similar
+- [Composer](https://getcomposer.org/download/)
+- An AzerothCore world database
 - Tools require cmake: Please refer to the individual repositories for detailed information
   - [MPQExtractor](https://github.com/Sarjuuk/MPQExtractor) / [FFmpeg](https://ffmpeg.org/download.html) / [BLPConverter](https://github.com/Sarjuuk/BLPConverter) (optional)
   - WIN users may find it easier to use these alternatives
@@ -34,7 +39,7 @@ Audio processing may require [lame](https://sourceforge.net/projects/lame/files/
 On Linux (debian-based) you can install the requirements with the following command:
 
 ```bash
-apt install php-gd php-xml php-mbstring -y
+apt install php-gd php-xml php-mbstring php-mysql php-intl php-gmp composer -y
 ```
 
 #### Highly Recommended
@@ -49,14 +54,19 @@ apt install php-gd php-xml php-mbstring -y
 
 - `git clone https://github.com/azerothcore/aowow.git aowow`
 - `git clone https://github.com/Sarjuuk/MPQExtractor.git MPQExtractor`
+- run `composer install` inside the aowow directory
 
 #### 2. Prepare the database
 
 Ensure that the account you are going to use has **full** access on the database AoWoW is going to occupy and ideally only **read** access on the world database you are going to reference.
 
-Import `setup/db_structure.sql` into the AoWoW database `mysql -p {your-db-here} < setup/db_structure.sql`
+Import files 01 - 03 from `setup/sql/` in order into the AoWoW database, e.g. `mysql --default-character-set=utf8mb4 -p {your-db-here} < setup/sql/01-db_structure.sql`. The remaining changes in `setup/sql/updates/` are applied by `php aowow --update` (also part of `php aowow --setup`).
 
-Import to your AzerothCore database the table `spell_learn_spell`, import it from `www-aowow/setup/spell_learn_spell.sql`.
+**Optional**: with MySQL ≥ 8.4.0 you can also import `setup/sql/04-db_optional_mysql_only.sql` to support fulltext search for zhCN.
+
+AoWoW does not create or change any table in the AzerothCore databases.
+
+To build the whole AoWoW database from an AzerothCore database in one go (as the release workflow does), run `bash setup/generate-db.sh`. It defaults to [acore-docker](https://github.com/azerothcore/acore-docker) on `127.0.0.1:63306`; see the top of the script for the settings you can override.
 
 #### 3. Server created files
 
@@ -123,6 +133,8 @@ Note: it will take a long time.
 This should guide you through with minimal input required from your end, but will take some time though, especially compiling the zone-images. Use it to familiarize yourself with the other functions this setup has. Yes, I'm dead serious: _Go read the code!_ It will help you understand how to configure AoWoW and keep it in sync with your world database.
 
 When you've created your admin account you are done.
+
+To let players log in with their AzerothCore game account, configure the auth database and set the account auth mode (`acc_auth_mode`) to `1` (realm) via `php aowow --siteconfig`.
 
 ## Troubleshooting
 

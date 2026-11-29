@@ -1,42 +1,55 @@
-<?php $this->brick('header'); ?>
+<?php
+    namespace Aowow\Template;
+
+    use \Aowow\Lang;
+
+    /** @var PageTemplate $this */
+
+    $this->brick('header');
+?>
 
     <div class="main" id="main">
         <div class="main-precontents" id="main-precontents"></div>
         <div class="main-contents" id="main-contents">
 
 <?php
-$this->brick('announcement');
+    $this->brick('announcement');
 
-$this->brick('pageTemplate');
+    $this->brick('pageTemplate');
 ?>
 
             <div class="text">
-                <a href="<?=$this->wowheadLink; ?>" class="button-red"><em><b><i>Wowhead</i></b><span>Wowhead</span></em></a>
+
 <?php
-if ($this->lvTabs):
-    echo '                <h1>'.Lang::main('foundResult').' <i>'.Util::htmlEscape($this->search).'</i>';
-    if ($this->invalid):
-        echo '<span class="sub">'.sprintf(Lang::main('ignoredTerms'), implode(', ', $this->invalid)).'</span>';
+    $this->brick('redButtons');
+if (count($this->lvTabs)):
+    echo '                <h1>'.Lang::main('foundResult').' <i>'.$this->search.'</i>';
+    if ($this->invalidTerms):
+        echo '<span class="sub">'.Lang::main('ignoredTerms', [$this->invalidTerms]).'</span>';
     endif;
-    echo "</h1>\n";
+    echo '</h1>'.PHP_EOL;
 ?>
+
             </div>
+
 <?php
 $this->brick('lvTabs');
 
 else:
-    echo '            <h1>'.Lang::main('noResult').' <i>'.Util::htmlEscape($this->search).'</i>';
-    if ($this->invalid):
-        echo '<span class="sub">'.sprintf(Lang::main('ignoredTerms'), implode(', ', $this->invalid)).'</span>';
+    echo '            <h1>'.Lang::main('noResult').' <i>'.$this->search.'</i>';
+    if ($this->invalidTerms):
+        echo '<span class="sub">'.Lang::main('ignoredTerms', [$this->invalidTerms]).'</span>';
     endif;
-    echo "</h1>\n";
+    echo '</h1>'.PHP_EOL;
 ?>
+
             <div class="search-noresults"></div>
 
 <?php
-    echo '            '.Lang::main('tryAgain')."\n";
+    echo '            '.Lang::main('tryAgain').PHP_EOL;
 endif;
 ?>
+
             <div class="clear"></div>
         </div><!-- main-contents -->
     </div><!-- main -->

@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -13,7 +15,7 @@ if (!CLI)
         name:'Forest Spider',
         minlevel:5,
         maxlevel:6,
-        location:[12],                                  // master-AreaTableId's (?)
+        location:[12],                                  // master-AreaTableId's (%s)
         react:[-1,-1],
         classification:0,                               // 0:"Normal", 1:"Elite", 2:"Rar Elite", 3:"Boss", 4:"Rar"
         family:3,                                       // creatureFamily
@@ -27,18 +29,18 @@ if (!CLI)
 // builds 'pets'-file for available locales
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'pets' => [[], CLISetup::ARGV_PARAM, 'Compiles tameable hunter pets to file for the talent calculator tool.']
     );
 
-    protected $dbcSourceFiles = ['creaturefamily'];
-    protected $setupAfter     = [['creature', 'factions', 'spawns'], []];
-    protected $requiredDirs   = ['datasets/'];
-    protected $localized      = true;
+    protected array $dbcSourceFiles = ['creaturefamily'];
+    protected array $setupAfter     = [['creature', 'factions', 'spawns'], []];
+    protected array $requiredDirs   = ['datasets/'];
+    protected bool  $localized      = true;
 
     public function generate() : bool
     {
-        $petList   = DB::Aowow()->Select(
+        $petList   = DB::Aowow()->selectAssoc(
            'SELECT   cr.`id`,
                      cr.`name_loc0`, cr.`name_loc2`, cr.`name_loc3`, cr.`name_loc4`, cr.`name_loc6`, cr.`name_loc8`,
                      cr.`minLevel`, cr.`maxLevel`,
@@ -47,17 +49,17 @@ CLISetup::registerSetup("build", new class extends SetupScript
                      cr.`family`,
                      cr.`displayId1` AS "displayId",
                      cr.`textureString` AS "skin",
-                     LOWER(SUBSTRING_INDEX(cf.`iconString`, "\\\\", -1)) AS "icon",
+                     LOWER(SUBSTRING_INDEX(cf.`iconString`, "\\", -1)) AS "icon",
                      cf.`petTalentType` AS "type"
-            FROM     ?_creature cr
-            JOIN     ?_factiontemplate  ft ON ft.`id` = cr.`faction`
+            FROM     ::creature cr
+            JOIN     ::factiontemplate  ft ON ft.`id` = cr.`faction`
             JOIN     dbc_creaturefamily cf ON cf.`id` = cr.`family`
-            WHERE    cr.`typeFlags` & 0x1 AND (cr.`cuFlags` & ?d) = 0
+            WHERE    cr.`typeFlags` & 0x1 AND (cr.`cuFlags` & %i) = 0
             ORDER BY cr.`id` ASC',
             NPC_CU_DIFFICULTY_DUMMY
         );
 
-        $locations = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, `areaId` AS ARRAY_KEY2, `areaId` FROM ?_spawns WHERE `type` = ?d AND `typeId` IN (?a) GROUP BY `typeId`, `areaId`', Type::NPC, array_column($petList, 'id'));
+        $locations = DB::Aowow()->selectCol('SELECT `typeId` AS ARRAY_KEY, `areaId` AS ARRAY_KEY2, `areaId` FROM ::creature_spawns WHERE `typeId` IN %in AND (`flags` & %i) = 0 GROUP BY `typeId`, `areaId`', array_column($petList, 'id'), SPAWNTYPE_VEHICLE_ACCESSORY);
 
         foreach (CLISetup::$locales as $loc)
         {
@@ -71,7 +73,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     'name'           => Util::localizedString($pet, 'name'),
                     'minlevel'       => $pet['minLevel'],
                     'maxlevel'       => $pet['maxLevel'],
-                    'location'       => $locations[$pet['id']] ?? [],
+                    'location'       => array_values($locations[$pet['id']] ?? []),
                     'react'          => [$pet['A'], $pet['H']],
                     'classification' => $pet['classification'],
                     'family'         => $pet['family'],

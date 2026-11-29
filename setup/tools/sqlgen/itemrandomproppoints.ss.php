@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -11,8 +13,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 {
     use TrDBCcopy;
 
-    protected $command           = 'itemrandomproppoints';
-    protected $dbcSourceFiles    = ['randproppoints'];
+    protected string $command        = 'itemrandomproppoints';
+    protected array  $dbcSourceFiles = ['randproppoints'];
 });
 
 ?>

@@ -1,5 +1,7 @@
 <?php
 
+namespace Aowow;
+
 if (!defined('AOWOW_REVISION'))
     die('illegal access');
 
@@ -21,17 +23,17 @@ if (!CLI)
 
 CLISetup::registerSetup("build", new class extends SetupScript
 {
-    protected $info = array(
+    protected array $info = array(
         'glyphs' => [[], CLISetup::ARGV_PARAM, 'Compiles glyphs to file for the talent calculator tool.']
     );
 
-    protected $setupAfter         = [['items', 'spell', 'glyphproperties', 'icons'], []];
-    protected $requiredDirs       = ['datasets/'];
-    protected $localized          = true;
+    protected array $setupAfter         = [['items', 'spell', 'glyphproperties', 'icons'], []];
+    protected array $requiredDirs       = ['datasets/'];
+    protected bool  $localized          = true;
 
     public function generate() : bool
     {
-        $glyphList = DB::Aowow()->Select(
+        $glyphList = DB::Aowow()->selectAssoc(
            'SELECT i.`id` AS "itemId",
                    i.*,
                    IF (g.`typeFlags` & 0x1, 2, 1) AS "type",
@@ -42,15 +44,15 @@ CLISetup::registerSetup("build", new class extends SetupScript
                    s1.`skillLine1` AS "skillId",
                    s2.`id` AS "glyphEffect",
                    s2.`id` AS ARRAY_KEY
-            FROM   ?_items i
-            JOIN   ?_spell s1 ON s1.`id` = i.`spellid1`
-            JOIN   ?_glyphproperties g ON g.`id` = s1.`effect1MiscValue`
-            JOIN   ?_spell s2 ON s2.`id` = g.`spellId`
-            JOIN   ?_icons ic ON ic.`id` = s1.`iconIdAlt`
-            WHERE  i.classBak = ?d',
+            FROM   ::items i
+            JOIN   ::spell s1 ON s1.`id` = i.`spellid1`
+            JOIN   ::glyphproperties g ON g.`id` = s1.`effect1MiscValue`
+            JOIN   ::spell s2 ON s2.`id` = g.`spellId`
+            JOIN   ::icons ic ON ic.`id` = s1.`iconIdAlt`
+            WHERE  i.classBak = %i',
             ITEM_CLASS_GLYPH);
 
-        $glyphSpells = new SpellList(array(['s.id', array_keys($glyphList)], Cfg::get('SQL_LIMIT_NONE')));
+        $glyphSpells = new SpellList(array(['s.id', array_keys($glyphList)]));
 
         foreach (CLISetup::$locales as $loc)
         {

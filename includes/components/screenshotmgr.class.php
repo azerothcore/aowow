@@ -1,0 +1,216 @@
+<?php
+
+namespace Aowow;
+
+if (!defined('AOWOW_REVISION'))
+    die('illegal access');
+
+
+class ScreenshotMgr extends ImageUpload
+{
+    // 4k resolution
+    private const int MAX_W = 4096;
+    private const int MAX_H = 2160;
+
+    // as expected by js - this also makes the CC-flags functionally exclusive with each other
+    private const int STATUS_PENDING  = 0;
+    private const int STATUS_DELETED  = 999;
+    private const int STATUS_APPROVED = 100;
+    private const int STATUS_STICKY   = 105;
+
+    private const array DIMS_RESIZED = [772, 618];
+    private const array DIMS_THUMB   = [150, 150];
+
+    public const string PATH_TEMP    = 'static/uploads/screenshots/temp/%s.jpg';
+    public const string PATH_PENDING = 'static/uploads/screenshots/pending/%d.jpg';
+    public const string PATH_THUMB   = 'static/uploads/screenshots/thumb/%d.jpg';
+    public const string PATH_RESIZED = 'static/uploads/screenshots/resized/%d.jpg';
+    public const string PATH_NORMAL  = 'static/uploads/screenshots/normal/%d.jpg';
+
+    public static int $minSize;                             // 200
+
+    protected static string $uploadFormField = 'screenshotfile';
+    protected static string $tmpPath         = self::PATH_TEMP;
+
+    public static function init() : bool
+    {
+        self::$minSize = Cfg::get('SCREENSHOT_MIN_SIZE');
+
+        $dirErr = false;
+        foreach (['TEMP', 'PENDING', 'THUMB', 'RESIZED', 'NORMAL'] as $p)
+        {
+            $path = constant('self::PATH_' . $p);
+            if (!is_writable(substr($path, 0, strrpos($path, '/'))))
+            {
+                trigger_error('ScreenshotMgr::init - directory '.substr($path, 0, strrpos($path, '/')).' not writable', E_USER_WARNING);
+                $dirErr = true;
+            }
+        }
+
+        if ($dirErr)
+            return false;
+
+        return parent::init();
+    }
+
+    public static function validateUpload() : bool
+    {
+        if (!parent::validateUpload())
+            return false;
+
+        // invalid file
+        if ($is = getimagesize(self::$fileName))
+        {
+            // image size out of bounds
+            if ($is[0] < self::$minSize || $is[1] < self::$minSize)
+                self::$error = Lang::screenshot('error', 'tooSmall');
+            else if ($is[0] > self::MAX_W || $is[1] > self::MAX_H)
+                self::$error = Lang::screenshot('error', 'selectSS');
+        }
+        else
+            self::$error = Lang::screenshot('error', 'selectSS');
+
+        if (!self::$error)
+            return true;
+
+        self::$fileName = '';
+        return false;
+    }
+
+    public static function createThumbnail(string $fileName) : bool
+    {
+        if (!self::$img)
+            return false;
+
+        return static::resizeAndWrite(self::DIMS_THUMB[0], self::DIMS_THUMB[1], self::PATH_THUMB, $fileName);
+    }
+
+    public static function createResized(string $fileName) : bool
+    {
+        if (!self::$img)
+            return false;
+
+        return self::resizeAndWrite(self::DIMS_RESIZED[0], self::DIMS_RESIZED[1], self::PATH_RESIZED, $fileName);
+    }
+
+
+    /*************/
+    /* Admin Mgr */
+    /*************/
+
+    public static function getScreenshots(int $type = 0, int $typeId = 0, $userId = 0, ?int &$nFound = 0) : array
+    {
+        if ($userId)
+            $where = [['s.`userIdOwner` = %i', $userId]];
+        else
+            $where = [['s.`type` = %i', $type], ['s.`typeId` = %i', $typeId]];
+
+        $screenshots = DB::Aowow()->selectAssoc(
+           'SELECT    s.`id`, a.`username` AS "user", s.`date`, s.`width`, s.`height`, s.`type`, s.`typeId`, s.`caption`, s.`status`, s.`status` AS "flags"
+            FROM      ::screenshots s
+            LEFT JOIN ::account a ON s.`userIdOwner` = a.`id`
+            WHERE     %and
+                      %lmt',
+            $where, $userId || $type ? PHP_INT_MAX : 100
+        );
+
+        $num = [];
+        foreach ($screenshots as $s)
+            $num[$s['type']][$s['typeId']] = ($num[$s['type']][$s['typeId']] ?? 0) + 1;
+
+        $nFound = 0;
+
+        // format data to meet requirements of the js
+        foreach ($screenshots as $i => &$s)
+        {
+            $nFound++;
+
+            $s['date'] = date(Util::$dateFormatInternal, $s['date']);
+
+            $s['name'] = "Screenshot #".$s['id'];           // what should we REALLY name it?
+
+            if ($i > 0)
+                $s['prev'] = $i - 1;
+
+            if (($i + 1) < count($screenshots))
+                $s['next'] = $i + 1;
+
+            // order gives priority for 'status'
+            if (!($s['flags'] & CC_FLAG_APPROVED))
+            {
+                $s['pending'] = 1;
+                $s['status']  = self::STATUS_PENDING;
+            }
+            else
+                $s['status'] = self::STATUS_APPROVED;
+
+            if ($s['flags'] & CC_FLAG_STICKY)
+            {
+                $s['sticky'] = 1;
+                $s['status'] = self::STATUS_STICKY;
+            }
+
+            if ($s['flags'] & CC_FLAG_DELETED)
+            {
+                $s['deleted'] = 1;
+                $s['status'] = self::STATUS_DELETED;
+            }
+
+            // something todo with massSelect .. am i doing this right?
+            if ($num[$s['type']][$s['typeId']] == 1)
+                $s['unique'] = 1;
+
+            if (!$s['user'])
+                unset($s['user']);
+        }
+
+        return $screenshots;
+    }
+
+    public static function getPages(?bool $all, ?int &$nFound) : array
+    {
+        // i GUESS .. ss_getALL ? everything : pending
+        $nFound = 0;
+        if ($pages = DB::Aowow()->selectAssoc('SELECT `type`, `typeId`, COUNT(1) AS "count", MIN(`date`) AS "date" FROM ::screenshots %if', !$all, 'WHERE (`status` & %i) = 0', CC_FLAG_APPROVED | CC_FLAG_DELETED, '%end GROUP BY `type`, `typeId`'))
+        {
+            // limit to one actually existing type each
+            foreach (array_unique(array_column($pages, 'type')) as $t)
+            {
+                $ids = [];
+                foreach ($pages as $row)
+                    if ($row['type'] == $t)
+                        $ids[] = $row['typeId'];
+
+                if (!$ids)
+                    continue;
+
+                $obj = Type::newList($t, [['id', $ids]]);
+                if (!$obj || $obj->error)
+                    continue;
+
+                foreach ($pages as &$p)
+                    if ($p['type'] == $t)
+                        if ($obj->getEntry($p['typeId']))
+                            $p['name'] = $obj->getField('name', true);
+            }
+
+            foreach ($pages as &$p)
+            {
+                if (empty($p['name']))
+                {
+                    trigger_error('ScreenshotMgr::getPages - screenshot linked to nonexistent type/typeId combination: '.$p['type'].'/'.$p['typeId'], E_USER_NOTICE);
+                    unset($p);
+                }
+                else
+                {
+                    $nFound   += $p['count'];
+                    $p['date'] = date(Util::$dateFormatInternal, $p['date']);
+                }
+            }
+        }
+
+        return $pages;
+    }
+}
+
+?>
