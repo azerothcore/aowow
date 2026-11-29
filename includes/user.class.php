@@ -236,7 +236,8 @@ class User
         $result = match (Cfg::get('ACC_AUTH_MODE'))
         {
             AUTH_MODE_SELF     => self::authSelf($login, $password, $userId),
-            AUTH_MODE_REALM    => self::authRealm($login, $password, $userId),
+            AUTH_MODE_REALM,
+            3                  => self::authRealm($login, $password, $userId), // 3: former AzerothCore mode, kept by installs that imported a release dump
             AUTH_MODE_EXTERNAL => self::authExtern($login, $password, $userId),
             default            => AUTH_INTERNAL_ERR
         };
