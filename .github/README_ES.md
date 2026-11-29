@@ -135,6 +135,8 @@ Para servir los archivos de modelos desde otro servidor que usted controle, copi
 
 Los modelos se muestran en su pose de reposo, sin animaciones. Los PNJ humanoides se muestran sin su equipo, y las entidades que son WMO (edificios grandes, barcos) no tienen vista 3D. Las armas, escudos, cascos y hombreras se muestran solos (los cascos usan el modelo de humano varón). El resto de la armadura se muestra puesta en un personaje, con un selector de raza y sexo que empieza con un humano varón.
 
+En lugar de convertir los archivos del cliente, el visor puede cargar los modelos desde un servidor externo, como hace [Keira3](https://github.com/azerothcore/Keira3). Ponga `modelviewer_source` a `1` y las páginas cargan el script ZamModelViewer de Wowhead desde `modelviewer_ext_script_url` y leen los datos de los modelos desde `modelviewer_ext_data_url`. Ambos apuntan por defecto a `https://wowgaming.altervista.org/modelviewer/`, y el script también carga su hoja de estilos desde `wow.zamimg.com`. Ese servidor tiene datos de la versión actual (retail), así que cuando no tiene modelo para el ID de visualización 3.3.5 de un objeto, se usa en su lugar el ID de visualización retail del objeto de la tabla `aowow_items_retail_display` (que rellenan las actualizaciones SQL). Con esta fuente no hace falta extraer archivos del cliente, los modelos reproducen su animación de reposo, y las armas, cascos y hombreras también se pueden mostrar en un personaje.
+
 ## Solución de problemas
 
 **P: La página aparece blanca, sin ningún estilo.**

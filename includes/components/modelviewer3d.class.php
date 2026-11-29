@@ -10,6 +10,7 @@ if (!defined('AOWOW_REVISION'))
  * 3D model below Quick Facts and "View in 3D" for NPC, object and item pages, rendered by static/js/modelviewer3d.js.
  * Off unless the config MODELVIEWER_3D is set. Model files come from `php aowow --build=modelviewer`
  * and are served from MODELVIEWER_URL, or from STATIC_URL/modelviewer when that is empty.
+ * With MODELVIEWER_SOURCE = 1 the models come from an external ZamModelViewer host instead, see ModelViewer3DExternal.
  */
 class ModelViewer3D
 {
@@ -36,15 +37,17 @@ class ModelViewer3D
 
         [$kind, $jsType] = self::KINDS[$type];
 
+        $external = ModelViewer3DExternal::enabled();
+
         // with local files we know up front whether a model exists for this display
-        if (!Cfg::get('MODELVIEWER_URL') && !file_exists(self::LOCAL_DIR.$kind.'/'.$displayId.'.json'))
+        if (!$external && !Cfg::get('MODELVIEWER_URL') && !file_exists(self::LOCAL_DIR.$kind.'/'.$displayId.'.json'))
             return false;
 
         $button = ['type' => $jsType, 'typeId' => $typeId, 'displayId' => $displayId];
         if ($type == Type::ITEM)
             $button['slot'] = $slot;
 
-        return $button;
+        return $external ? ModelViewer3DExternal::button($type, $typeId, $button) : $button;
     }
 
     /**
@@ -55,9 +58,13 @@ class ModelViewer3D
     {
         $url = rtrim(Cfg::get('MODELVIEWER_URL'), '/') ?: Cfg::get('STATIC_URL').'/modelviewer';
 
-        return array(
-            [SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON(['url' => $url, 'type' => $button['type'], 'displayId' => $button['displayId'], 'slot' => $button['slot'] ?? 0]).';'],
-            [SC_JS_FILE,   'js/modelviewer3d.js']
+        $cfg = ['url' => $url, 'type' => $button['type'], 'displayId' => $button['displayId'], 'slot' => $button['slot'] ?? 0];
+        if (isset($button['retailDisplayId']))
+            $cfg['retailDisplayId'] = $button['retailDisplayId'];
+
+        return array_merge(
+            ModelViewer3DExternal::enabled() ? ModelViewer3DExternal::scripts() : [],
+            [[SC_JS_STRING, 'var g_modelViewer3d = '.Util::toJSON($cfg).';'], [SC_JS_FILE, 'js/modelviewer3d.js']]
         );
     }
 }

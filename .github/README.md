@@ -150,6 +150,8 @@ To serve the model files from another host you control, copy both directories th
 
 Models are shown in their resting pose without animations. Humanoid NPCs are shown without their equipment, and gameobjects that are WMOs (large buildings, ships) have no 3D view. Weapons, shields, helmets and shoulders are shown on their own (helmets use the human male model). Other armor is shown worn by a character, with a race and gender picker that defaults to a human male.
 
+Instead of converting the client files, the viewer can load the models from an external host, the way [Keira3](https://github.com/azerothcore/Keira3) does. Set `modelviewer_source` to `1` and the pages load Wowhead's ZamModelViewer script from `modelviewer_ext_script_url` and read the model data from `modelviewer_ext_data_url`. Both default to `https://wowgaming.altervista.org/modelviewer/`, and the script also loads its stylesheet from `wow.zamimg.com`. That host has retail data, so when it has no model for an item's 3.3.5 display ID, the item's retail display ID from the `aowow_items_retail_display` table (filled by the SQL updates) is used instead. With this source no client files need to be extracted, models play their standing animation, and weapons, helmets and shoulders can also be shown on a character.
+
 ## Troubleshooting
 
 **Q: The Page appears white, without any styles.**

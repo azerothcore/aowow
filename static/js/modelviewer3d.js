@@ -789,7 +789,7 @@
             canvas.style.width  = w + 'px';
             canvas.style.height = h + 'px';
 
-            viewer = new Viewer(canvas, { message: function (t) { msg.text(t || '').toggle(!!t); } });
+            viewer = new (window.ModelViewer3DExternal || Viewer)(canvas, { message: function (t) { msg.text(t || '').toggle(!!t); } });
 
             var onDone = function (shown)
             {
@@ -808,6 +808,8 @@
                 reload(charGet()).then(function (shown) { if (nLoads == 1) onDone(shown); });
                 if (WORN_SLOTS.indexOf(cfg.slot) != -1)
                     box.append(charSelects(reload));
+                else if (viewer.characterToggle)            // modelviewer3d-external.js can also show weapons, helmets and shoulders on a character
+                    box.append(viewer.characterToggle(cfg.slot, charSelects(reload), function () { reload(charGet()); }));
             }
         }
 
@@ -863,7 +865,7 @@
             dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append($('<small/>', { text: str('help') })));
             dest.append($('<div/>', { 'class': 'clear' }));
 
-            lbViewer = new Viewer(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
+            lbViewer = new (window.ModelViewer3DExternal || Viewer)(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
         }
 
         if (KINDS[opt.type] == 'item')
