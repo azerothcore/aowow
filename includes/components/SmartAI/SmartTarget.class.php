@@ -43,6 +43,15 @@ class SmartTarget
     public const int TARGET_VEHICLE_PASSENGER      = 29;    //  Vehicle can target unit in given seat
     public const int TARGET_CLOSEST_UNSPAWNED_GO   = 30;    //  entry(0any), maxDist
 
+    // AzerothCore
+    public const int TARGET_AC_PLAYER_WITH_AURA       = 201;   //  Players with (or without) aura within distance.
+    public const int TARGET_AC_RANDOM_POINT           = 202;   //  Random point around self or xyz.
+    public const int TARGET_AC_ROLE_SELECTION         = 203;   //  Players with the given roles within distance.
+    public const int TARGET_AC_SUMMONED_CREATURES     = 204;   //  Own summoned creatures.
+    public const int TARGET_AC_INSTANCE_STORAGE       = 205;   //  Creature or gameobject stored in instance data.
+    public const int TARGET_AC_FORMATION              = 206;   //  Members and/or leader of own formation.
+    public const int TARGET_AC_SHARED_OWNER_ENTITIES  = 207;   //  Entities sharing our owner, charmer or summoner.
+
     private const string TARGET_TPL = '[tooltip name=t-#rowIdx#]%1$s[/tooltip][span class=tip tooltip=t-#rowIdx#]%2$s[/span]';
 
     private array $targets = array(
@@ -76,7 +85,16 @@ class SmartTarget
         self::TARGET_LOOT_RECIPIENTS        => [null,                    null,                    null, null], // all players that have tagged this creature (for kill credit)
         self::TARGET_FARTHEST               => [null,                    null,                    null, null], // maxDist, playerOnly, isInLos
         self::TARGET_VEHICLE_PASSENGER      => [null,                    null,                    null, null], // seatMask (0 - all seats)
-        self::TARGET_CLOSEST_UNSPAWNED_GO   => [Type::OBJECT,            null,                    null, null]  // entry(0any), maxDist
+        self::TARGET_CLOSEST_UNSPAWNED_GO   => [Type::OBJECT,            null,                    null, null], // entry(0any), maxDist
+
+        // AzerothCore
+        self::TARGET_AC_PLAYER_WITH_AURA      => [Type::SPELL,           null,                    null, null], // spellId, negation, maxDist, minDist; target.o resizes the list
+        self::TARGET_AC_RANDOM_POINT          => [null,                  null,                    null, null], // range, amount (for summoning creature), self as middle (0/1) else use xyz
+        self::TARGET_AC_ROLE_SELECTION        => [null,                  null,                    null, null], // maxDist, roleMask (tanks (1), healers (2), damage (4)), resize list
+        self::TARGET_AC_SUMMONED_CREATURES    => [Type::NPC,             null,                    null, null], // entry(0any), livingState (0 - both, 1 - alive, 2 - dead)
+        self::TARGET_AC_INSTANCE_STORAGE      => [null,                  null,                    null, null], // instance data index, type (creature (1), gameobject (2))
+        self::TARGET_AC_FORMATION             => [null,                  Type::NPC,               null, null], // type (0: members only, 1: leader only, 2: all), entry(0any), excludeSelf (0/1)
+        self::TARGET_AC_SHARED_OWNER_ENTITIES => [null,                  null,                    null, null]  // type (creature (1), gameobject (2)), entry(0any), maxDist (0: visibility range)
     );
 
     private array $jsGlobals = [];
@@ -140,6 +158,42 @@ class SmartTarget
                 {
                     $this->jsGlobals[Type::OBJECT][$_] = $_;
                     $this->param[10] = $_;
+                }
+                break;
+            case self::TARGET_AC_PLAYER_WITH_AURA:
+                $this->param[10] = $this->numRange($this->param[3], $this->param[2], false);
+                $this->param[11] = (int)$this->worldPos[3];
+                break;
+            case self::TARGET_AC_ROLE_SELECTION:
+                $roles = [];
+                if ($this->param[1] & 0x1)
+                    $roles[] = Lang::game('_roles', 3);
+                if ($this->param[1] & 0x2)
+                    $roles[] = Lang::game('_roles', 0);
+                if ($this->param[1] & 0x4)
+                    array_push($roles, Lang::game('_roles', 1), Lang::game('_roles', 2));
+
+                $this->param[10] = Lang::concat($roles, Lang::CONCAT_OR);
+                break;
+            case self::TARGET_AC_SUMMONED_CREATURES:
+                $this->param[10] = $this->param[1] == 1;
+                $this->param[11] = $this->param[1] == 2;
+                break;
+            case self::TARGET_AC_INSTANCE_STORAGE:
+                $this->param[10] = $this->param[1] == 2;
+                break;
+            case self::TARGET_AC_FORMATION:
+                $this->param[10] = $this->param[0] == 0;
+                $this->param[11] = $this->param[0] == 1;
+                $this->param[12] = $this->param[0] > 1;
+                break;
+            case self::TARGET_AC_SHARED_OWNER_ENTITIES:
+                $type = $this->param[0] == 2 ? Type::OBJECT : Type::NPC;
+                $this->param[10] = $type == Type::OBJECT;
+                if ($this->param[1])
+                {
+                    $this->jsGlobals[$type][$this->param[1]] = $this->param[1];
+                    $this->param[11] = '['.Type::getFileString($type).'='.$this->param[1].']';
                 }
                 break;
         }

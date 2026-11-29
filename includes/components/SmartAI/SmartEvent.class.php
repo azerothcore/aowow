@@ -103,6 +103,18 @@ class SmartEvent
     public const int EVENT_ON_AURA_APPLIED         = 89;    //
     public const int EVENT_ON_AURA_REMOVED         = 90;    //
 
+    // AzerothCore
+    public const int EVENT_AC_NEAR_PLAYERS             = 101;   // At least minCount players within radius
+    public const int EVENT_AC_NEAR_PLAYERS_NEGATION    = 102;   // Fewer than maxCount players within radius
+    public const int EVENT_AC_NEAR_UNIT                = 103;   // At least count creatures/gameobjects of entry within range
+    public const int EVENT_AC_NEAR_UNIT_NEGATION       = 104;   // Fewer than count creatures/gameobjects of entry within range
+    public const int EVENT_AC_AREA_CASTING             = 105;   // A player on the threat list within range is casting
+    public const int EVENT_AC_AREA_RANGE               = 106;   // A unit on the threat list is within range
+    public const int EVENT_AC_SUMMONED_UNIT_EVADE      = 107;   // A summoned creature evades
+    public const int EVENT_AC_WAYPOINT_REACHED         = 108;   // On waypoint reached (waypoints / waypoint_data)
+    public const int EVENT_AC_WAYPOINT_ENDED           = 109;   // On waypoint path ended (waypoints / waypoint_data)
+    public const int EVENT_AC_IS_IN_MELEE_RANGE        = 110;   // Victim is (not) within melee range
+
     public const int FLAG_NO_REPEAT        = 0x0001;
     public const int FLAG_DIFFICULTY_0     = 0x0002;
     public const int FLAG_DIFFICULTY_1     = 0x0004;
@@ -216,7 +228,19 @@ class SmartEvent
         self::EVENT_SEND_EVENT_TRIGGER      => [null,                         null,                       null,                   null,                   null, 2], // UNUSED NEEDS CHERRYPICK
         self::EVENT_AREATRIGGER_EXIT        => [null,                         null,                       null,                   null,                   null, 2], // don't use on 3.3.5a
         self::EVENT_ON_AURA_APPLIED         => [Type::SPELL,                  ['numRange', -1, true],     null,                   null,                   null, 0], // SpellID, CooldownMin, CooldownMax
-        self::EVENT_ON_AURA_REMOVED         => [Type::SPELL,                  ['numRange', -1, true],     null,                   null,                   null, 0]  // SpellID, CooldownMin, CooldownMax
+        self::EVENT_ON_AURA_REMOVED         => [Type::SPELL,                  ['numRange', -1, true],     null,                   null,                   null, 0], // SpellID, CooldownMin, CooldownMax
+
+        // AzerothCore
+        self::EVENT_AC_NEAR_PLAYERS             => [null,                     null,                       ['formatTime', 10, true], ['numRange', -1, true], null,                    0], // minCount, radius, firstTimer, repeatMin, repeatMax
+        self::EVENT_AC_NEAR_PLAYERS_NEGATION    => [null,                     null,                       ['formatTime', 10, true], ['numRange', -1, true], null,                    0], // maxCount, radius, firstTimer, repeatMin, repeatMax
+        self::EVENT_AC_NEAR_UNIT                => [null,                     null,                       null,                     null,                   null,                    0], // type (0: creature, 1: gameobject), entry, count, range, timer
+        self::EVENT_AC_NEAR_UNIT_NEGATION       => [null,                     null,                       null,                     null,                   null,                    0], // type (0: creature, 1: gameobject), entry, count, range, timer
+        self::EVENT_AC_AREA_CASTING             => [['numRange', 10, true],   null,                       ['numRange', -1, true],   null,                   ['numRange', 11, false], 0], // InitialMin, InitialMax, RepeatMin, RepeatMax, RangeMin, RangeMax
+        self::EVENT_AC_AREA_RANGE               => [['numRange', 10, true],   null,                       ['numRange', -1, true],   null,                   ['numRange', 11, false], 0], // InitialMin, InitialMax, RepeatMin, RepeatMax, RangeMin, RangeMax
+        self::EVENT_AC_SUMMONED_UNIT_EVADE      => [Type::NPC,                ['numRange', -1, true],     null,                     null,                   null,                    0], // CreatureId(0 all), CooldownMin, CooldownMax
+        self::EVENT_AC_WAYPOINT_REACHED         => [null,                     null,                       null,                     null,                   null,                    0], // PointId(0any), pathID(0any)
+        self::EVENT_AC_WAYPOINT_ENDED           => [null,                     null,                       null,                     null,                   null,                    0], // PointId(0any), pathID(0any)
+        self::EVENT_AC_IS_IN_MELEE_RANGE        => [['numRange', 10, true],   null,                       ['numRange', -1, true],   null,                   null,                    0]  // InitialMin, InitialMax, RepeatMin, RepeatMax, dist, invert
     );
 
     private array $jsGlobals = [];
@@ -365,6 +389,19 @@ class SmartEvent
                 break;
             case self::EVENT_EVENT_PHASE_CHANGE:            // 66  -  On event phase mask set
                 $this->param[10] = Lang::concat(Util::mask2bits($this->param[0]), Lang::CONCAT_OR);
+                break;
+            case self::EVENT_AC_NEAR_UNIT:                  // 103 -  At least count units of entry within range
+            case self::EVENT_AC_NEAR_UNIT_NEGATION:         // 104 -  Fewer than count units of entry within range
+                $type = $this->param[0] ? Type::OBJECT : Type::NPC;
+                if ($this->param[1])
+                {
+                    $this->jsGlobals[$type][$this->param[1]] = $this->param[1];
+                    $this->param[10] = '['.Type::getFileString($type).'='.$this->param[1].']';
+                }
+
+                // the timer sets both the first check and the repeat interval
+                if ($this->param[4])
+                    $footer = [$this->formatTime($this->param[4], 0, true)];
                 break;
         }
 
