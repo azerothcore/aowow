@@ -1298,14 +1298,6 @@ class SpellList extends DBTypeList
         // hm, minor eval-issue. eval doesnt understand two operators without a space between them (eg. spelll: 18126)
         $formula = preg_replace('/(\+|-|\*|\/)(\+|-|\*|\/)/i', '\1 \2', $formula);
 
-        // remove first or last character if it is not a number
-        if (!is_numeric(substr($formula, -1)) && substr($formula, -1) !== ')') {
-            $formula = substr($formula, 0, -1);
-        }
-        if (!is_numeric(substr($formula, 0, 1)) && substr($formula, -1) !== ')') {
-            $formula = substr($formula, 1);
-        }
-
         // there should not be any letters without a leading $
         try { $formula =  eval('return '.$formula.';'); }
         // but there can be if we are non-interactive
