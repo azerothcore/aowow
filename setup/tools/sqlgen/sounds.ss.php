@@ -30,6 +30,9 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         'material', 'itemgroupsounds', 'itemdisplayinfo', 'weaponimpactsounds', 'itemsubclass', 'weaponswingsounds2' /*, 'sheathesoundlookups' data is redundant with material..? */
     );
 
+    // links sounds to ::items, so it has to run after the items script rebuilt that table
+    protected array $setupAfter = [['items'], []];
+
     public function generate() : bool
     {
         /*
