@@ -505,17 +505,25 @@
         var hidden  = storageGet(),
             started = false,
             viewer  = null,
-            toggle  = $('<a/>', { href: 'javascript:;', css: { 'font-size': '11px', 'font-weight': 'normal' } }),
-            th      = $('<th/>', { id: 'infobox-model3d', text: STR.title + ' ' }).append($('<small/>').append('(', toggle, ')')),
+            toggle  = RedButton.create(hidden ? STR.show : STR.hide, true, function ()
+            {
+                hidden = !hidden;
+                storageSet(hidden);
+                apply();
+            }),
+            // button-red floats; the inline-block wrapper lets the row center it
+            btnRow  = $('<div/>', { css: { 'text-align': 'center' } }).append($('<span/>', { css: { display: 'inline-block' } }).append(toggle)),
+            th      = $('<th/>', { id: 'infobox-model3d', text: STR.title }),
             box     = $('<div/>', { css: { position: 'relative', margin: '0 auto' } }),
             canvas  = $('<canvas/>', { attr: { width: 1, height: 1 }, css: { display: 'block', cursor: 'move', 'touch-action': 'pan-y' } })[0],
             msg     = $('<div/>', { css: { position: 'absolute', left: 0, right: 0, top: '45%', 'text-align': 'center', color: '#ccc', 'font-size': '11px' } }),
-            td      = $('<td/>').append($('<div/>', { 'class': 'infobox-spacer' }), box.append(canvas, msg)),
+            td      = $('<td/>').append($('<div/>', { 'class': 'infobox-spacer' }), btnRow, box.css('margin-top', '6px').append(canvas, msg)),
             rows    = $('<tr/>').append(th).add($('<tr/>').append(td));
 
+        toggle.id = 'infobox-model3d-toggle';
         rows.insertAfter(qf.closest('tr').next('tr'));
 
-        var start = function ()
+        function start()
         {
             if (started || hidden)
                 return;
@@ -535,29 +543,21 @@
                 if (!shown)                                 // nothing to show: drop the whole section
                     rows.remove();
             });
-        };
+        }
 
-        var apply = function ()
+        function apply()
         {
-            toggle.text(hidden ? STR.show : STR.hide);
+            RedButton.setText(toggle, hidden ? STR.show : STR.hide);
             box.toggle(!hidden);
             if (!hidden)
                 start();
-        };
-
-        toggle.on('click', function ()
-        {
-            hidden = !hidden;
-            storageSet(hidden);
-            apply();
-        });
+        }
 
         // fetch the model files once the section is close to the viewport
         if (hidden || !('IntersectionObserver' in window))
             apply();
         else
         {
-            toggle.text(STR.hide);
             var io = new IntersectionObserver(function (entries)
             {
                 if (entries.some(function (e) { return e.isIntersecting; }))
