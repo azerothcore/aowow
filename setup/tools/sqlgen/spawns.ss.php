@@ -569,7 +569,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                 foreach (array_filter($allPaths, fn($x) => $x['pathId'] == $selectedP) as $p)
                     $smartPaths[] = $p + ['mapId' => $n['mapId'], 'areaId' => $n['areaId']];
 
-                DB::Aowow()->qry('UPDATE ::creature_spawns SET `pathId` = %i WHERE %n = %i', $selectedP, $keyCol, abs($id));
+                if ($selectedP)
+                    DB::Aowow()->qry('UPDATE ::creature_spawns SET `pathId` = %i WHERE %n = %i', $selectedP, $keyCol, abs($id));
                 if ($id > 0)                                // assign by typeId only once
                     continue;
             }
