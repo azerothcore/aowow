@@ -22,6 +22,8 @@ DBC_DIR="${DBC_DIR:-}"
 # filegen scripts that work with DBC files only (no extracted images or sounds)
 BUILD_SCRIPTS="${BUILD_SCRIPTS:-demo,enchants,gems,globaljs,glyphs,itemscaling,itemsets,pets,profiler,realmmenu,realms,robots,searchbox,searchplugin,spellscaling,statistics,talentcalc,tooltips,weightpresets}"
 DUMP="${DUMP:-1}"
+# set to 1 to replace an existing config/config.php
+OVERWRITE_CONFIG="${OVERWRITE_CONFIG:-0}"
 
 cd "$(dirname "$0")/.."
 
@@ -29,7 +31,7 @@ sql() { mysql -u "$DB_USER" -p"$DB_PASS" -h "$DB_HOST" -P "$DB_PORT" "$@"; }
 
 composer install --no-dev --no-interaction --no-progress
 
-if [ -f config/config.php ] && [ "${OVERWRITE_CONFIG:-0}" != "1" ]; then
+if [ -f config/config.php ] && [ "$OVERWRITE_CONFIG" != "1" ]; then
     echo "config/config.php exists; this script replaces it and rebuilds $AOWOW_DB. Set OVERWRITE_CONFIG=1 to go on." >&2
     exit 1
 fi
