@@ -28,6 +28,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     protected array $worldDependency = ['creature', 'creature_addon', 'creature_template_addon', 'gameobject', 'gameobject_template', 'vehicle_accessory', 'vehicle_accessory_template', 'waypoint_data', 'waypoints', 'smart_scripts', 'areatrigger_teleport'];
     protected array $setupAfter      = [['dungeonmap', 'worldmaparea', 'zones'], ['img-maps']];
 
+    private const int SMART_PATH_OFFSET = 0x40000000;   // keeps `waypoints` path ids apart from waypoint_data ones in ::creature_waypoints
+
     private const int S_CREATURES    = (1 << 0);
     private const int S_GAMEOBJECTS  = (1 << 1);
     private const int S_SOUNDEMITTER = (1 << 2);
@@ -56,7 +58,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         self::S_SOUNDEMITTER => ['soundemitter', Type::SOUND,       self::STEP_FLAG_TRANSPORTABLE,                            'SoundEmitters.dbc positions',                      ],
         self::S_AREATRIGGER  => ['areatrigger',  Type::AREATRIGGER, 0x0,                                                      'AreaTrigger.dbc positions and teleporter endpoints'],
         self::S_INSTANCES    => ['instances',    Type::ZONE,        0x0,                                                      'Map.dbc instance portals positions'                ],
-        self::W_CREATURES    => ['waypoints',    Type::NPC,         self::STEP_FLAG_WAYPOINT | self::STEP_FLAG_TRANSPORTABLE, 'NPC waypoints from `waypoint_data`'                ],
+        self::W_CREATURES    => ['waypoints',    Type::NPC,         self::STEP_FLAG_WAYPOINT | self::STEP_FLAG_TRANSPORTABLE, 'NPC waypoints from `waypoint_data` and `waypoints`'                ],
         self::W_GAMEOBJECTS  => ['motransports', Type::OBJECT,      self::STEP_FLAG_WAYPOINT,                                 'MO Transport waypoints from TaxiPathNode.dbc'      ]
     );
 
@@ -493,19 +495,39 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             SmartAI::SRC_TYPE_ACTIONLIST, [SmartAction::ACTION_WP_START, SmartAction::ACTION_START_CLOSEST_WAYPOINT]
         ));
 
-        $fixed = $flex = $smartPaths = [];
+        // AC: WP_START reads its path from `waypoints` (param2), START_CLOSEST_WAYPOINT takes a path id range (param1 - param2)
+        // from waypoint_data or `waypoints` (param5 = pathSource 0 / 1). `waypoints` ids are offset, as they may collide with waypoint_data ids
+        $fixed = $flex = $smartPaths = $smartIds = $wpIds = [];
         foreach ($smartWP as $s)
         {
             if ($s['action_type'] == SmartAction::ACTION_WP_START)
-                $fixed[$s['entryorguid']] = $s['action_param2'];
+            {
+                $fixed[$s['entryorguid']] = $s['action_param2'] + self::SMART_PATH_OFFSET;
+                $smartIds[] = $s['action_param2'];
+            }
             else // SmartAction::ACTION_START_CLOSEST_WAYPOINT
-                for ($i = 1; $i < 7; $i++)
-                    if ($s['action_param'.$i])
-                        $flex[$s['entryorguid']][] = $s['action_param'.$i];
+            {
+                $range = range($s['action_param1'], max($s['action_param1'], $s['action_param2']));
+                if ($s['action_param5'] == 1)
+                {
+                    $smartIds = array_merge($smartIds, $range);
+                    $range    = array_map(fn($x) => $x + self::SMART_PATH_OFFSET, $range);
+                }
+                else
+                    $wpIds = array_merge($wpIds, $range);
+
+                $flex[$s['entryorguid']] = array_merge($flex[$s['entryorguid']] ?? [], $range);
+            }
         }
 
-        // AC: SmartAI paths live in `waypoints`, not in waypoint_data
-        $allPaths = DB::World()->selectAssoc('SELECT `entry` AS "pathId", `pointid` AS "point", `position_x` AS "mapX", `position_y` AS "mapY", `delay` AS "wait", 0 AS "action", 100 AS "actionChance" FROM waypoints WHERE `entry` IN %in', array_merge($fixed, ...$flex));
+        $allPaths = array_merge(
+            $smartIds ? DB::World()->selectAssoc('SELECT `entry` + %i AS "pathId", `pointid` AS "point", `position_x` AS "mapX", `position_y` AS "mapY", `delay` AS "wait", 0 AS "action", 100 AS "actionChance" FROM waypoints WHERE `entry` IN %in', self::SMART_PATH_OFFSET, $smartIds) : [],
+            $wpIds    ? DB::World()->selectAssoc('SELECT `id` AS "pathId", `point`, `position_x` AS "mapX", `position_y` AS "mapY", `delay` AS "wait", `action`, `action_chance` AS "actionChance" FROM waypoint_data WHERE `id` IN %in', $wpIds) : []
+        );
+
+        $firstPoint = [];
+        foreach ($allPaths as $p)
+            $firstPoint[$p['pathId']] = min($firstPoint[$p['pathId']] ?? PHP_INT_MAX, $p['point']);
 
         // find creature for SmartAction::ACTION_WP_START
         foreach ($fixed as $id => $pathId)
@@ -518,7 +540,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                 foreach ($paths as $p)
                     $smartPaths[] = $p + ['mapId' => $n['mapId'], 'areaId' => $n['areaId']];
 
-                DB::Aowow()->qry('UPDATE ::creature_spawns SET `pathId` = %i WHERE %n = %i', current($paths)['pathId'], $keyCol, abs($id));
+                if ($paths)
+                    DB::Aowow()->qry('UPDATE ::creature_spawns SET `pathId` = %i WHERE %n = %i', current($paths)['pathId'], $keyCol, abs($id));
                 if ($id > 0)                                // assign by typeId only once
                     continue;
             }
@@ -529,7 +552,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         {
             $keyCol = $id > 0 ? 'typeId' : 'guid';
             $npcs   = DB::Aowow()->selectAssoc('SELECT %n AS ARRAY_KEY, `mapId`, `mapX`, `mapY`, `areaId` FROM ::creature_spawns WHERE %n = %i', $keyCol, $keyCol, abs($id));
-            $paths  = array_filter($allPaths, fn($x) => in_array($x['pathId'], $pathIds) && $x['point'] == 0);
+            $paths  = array_filter($allPaths, fn($x) => in_array($x['pathId'], $pathIds) && $x['point'] == $firstPoint[$x['pathId']]);
             foreach ($npcs as $n)
             {
                 $maxDist   = 0;
