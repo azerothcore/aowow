@@ -127,7 +127,11 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             LEFT JOIN item_template_locale itl6 ON it.entry = itl6.ID AND itl6.locale = "esES"
             LEFT JOIN item_template_locale itl8 ON it.entry = itl8.ID AND itl8.locale = "ruRU"
             LEFT JOIN spell_group sg ON sg.spell_id = it.spellid_1 AND it.class = 0 AND it.subclass = 2 AND sg.id IN (1, 2)
-            LEFT JOIN game_event ge ON ge.holiday = it.HolidayId AND it.HolidayId > 0
+            -- a holiday can have several game_event rows (Brewfest and its Building stages), one per item: the main stage, then the lowest eventEntry
+            LEFT JOIN (SELECT   ge1.holiday, MIN(ge1.eventEntry) AS eventEntry
+                       FROM     game_event ge1
+                       WHERE    ge1.holiday > 0 AND ge1.holidayStage = (SELECT MAX(ge2.holidayStage) FROM game_event ge2 WHERE ge2.holiday = ge1.holiday)
+                       GROUP BY ge1.holiday) ge ON ge.holiday = it.HolidayId AND it.HolidayId > 0
             LIMIT     %i, %i';
 
         DB::Aowow()->qry('TRUNCATE ::items');
