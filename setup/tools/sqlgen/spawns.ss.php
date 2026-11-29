@@ -25,7 +25,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
    );
 
     protected array $dbcSourceFiles  = ['worldmaparea', 'map', 'taxipathnode', 'soundemitters', 'areatrigger', 'areatable'];
-    protected array $worldDependency = ['creature', 'creature_addon', 'creature_template_addon', 'gameobject', 'gameobject_template', 'vehicle_accessory', 'vehicle_accessory_template', 'waypoint_data', 'smart_scripts', 'areatrigger_teleport'];
+    protected array $worldDependency = ['creature', 'creature_addon', 'creature_template_addon', 'gameobject', 'gameobject_template', 'vehicle_accessory', 'vehicle_accessory_template', 'waypoint_data', 'waypoints', 'smart_scripts', 'areatrigger_teleport'];
     protected array $setupAfter      = [['dungeonmap', 'worldmaparea', 'zones'], ['img-maps']];
 
     private const int S_CREATURES    = (1 << 0);
@@ -504,7 +504,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                         $flex[$s['entryorguid']][] = $s['action_param'.$i];
         }
 
-        $allPaths = DB::World()->selectAssoc('SELECT `id` AS "pathId", `point`, `position_x` AS "mapX", `position_y` AS "mapY", `delay` AS "wait", `action`, `action_chance` AS "actionChance" FROM waypoint_data WHERE `id` IN %in', array_merge($fixed, ...$flex));
+        // AC: SmartAI paths live in `waypoints`, not in waypoint_data
+        $allPaths = DB::World()->selectAssoc('SELECT `entry` AS "pathId", `pointid` AS "point", `position_x` AS "mapX", `position_y` AS "mapY", `delay` AS "wait", 0 AS "action", 100 AS "actionChance" FROM waypoints WHERE `entry` IN %in', array_merge($fixed, ...$flex));
 
         // find creature for SmartAction::ACTION_WP_START
         foreach ($fixed as $id => $pathId)
