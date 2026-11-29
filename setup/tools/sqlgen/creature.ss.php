@@ -69,7 +69,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       max.basearmor * ct.ArmorModifier AS armorMax,
                       IFNULL(ctr1.Resistance, 0), IFNULL(ctr2.Resistance, 0), IFNULL(ctr3.Resistance, 0), IFNULL(ctr4.Resistance, 0), IFNULL(ctr5.Resistance, 0), IFNULL(ctr6.Resistance, 0),
                       RacialLeader,
-                      IFNULL(ci.MechanicsMask, 0),
+                      IFNULL(ci.MechanicsMask >> 1, 0),     -- AC: bit N is mechanic N, aowow expects bit N-1
                       IFNULL(ci.SchoolMask, 0),
                       flags_extra,
                       NULLIF(IF(ScriptName <> "", ScriptName, AIName), ""),
