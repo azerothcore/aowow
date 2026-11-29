@@ -477,9 +477,10 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         $smartWP = DB::World()->selectAssoc(
            'SELECT    s.`entryorguid`, s.`action_type`, s.`action_param1`, s.`action_param2`, s.`action_param3`, s.`action_param4`, s.`action_param5`, s.`action_param6`
             FROM      smart_scripts s
-            WHERE     s.`source_type` <> %i AND s.`action_type` IN %in
-            GROUP BY  s.`entryorguid`, s.`action_type`, s.`action_param2`',
-            SmartAI::SRC_TYPE_ACTIONLIST, [SmartAction::ACTION_WP_START, SmartAction::ACTION_START_CLOSEST_WAYPOINT]
+            WHERE     s.`source_type` <> %i AND s.`action_type` IN %in AND (s.`action_type` <> %i OR s.`target_type` = %i)
+            GROUP BY  s.`entryorguid`, s.`action_type`, s.`action_param1`, s.`action_param2`',
+            SmartAI::SRC_TYPE_ACTIONLIST, [SmartAction::ACTION_WP_START, SmartAction::ACTION_START_CLOSEST_WAYPOINT, SmartAction::ACTION_AC_WAYPOINT_START],
+            SmartAction::ACTION_AC_WAYPOINT_START, SmartTarget::TARGET_SELF
         );
 
         $smartWP = array_merge($smartWP, DB::World()->selectAssoc(
@@ -489,14 +490,17 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       ON (s.`action_type` = %i AND tal.`entryOrGUID` = s.`action_param1`) OR
                          (s.`action_type` = %i AND tal.`entryOrGUID` IN (s.`action_param1`, s.`action_param2`, s.`action_param3`, s.`action_param4`, s.`action_param5`, s.`action_param6`)) OR
                          (s.`action_type` = %i AND tal.`entryOrGUID` BETWEEN s.`action_param1` AND s.`action_param2`)
-            WHERE     tal.`source_type` = %i AND tal.`action_type` IN %in
-            GROUP BY  s.`entryorguid`, tal.`action_type`, tal.`action_param2`',
+            WHERE     tal.`source_type` = %i AND tal.`action_type` IN %in AND (tal.`action_type` <> %i OR tal.`target_type` = %i)
+            GROUP BY  s.`entryorguid`, tal.`action_type`, tal.`action_param1`, tal.`action_param2`',
             SmartAction::ACTION_CALL_TIMED_ACTIONLIST, SmartAction::ACTION_CALL_RANDOM_TIMED_ACTIONLIST, SmartAction::ACTION_CALL_RANDOM_RANGE_TIMED_ACTIONLIST,
-            SmartAI::SRC_TYPE_ACTIONLIST, [SmartAction::ACTION_WP_START, SmartAction::ACTION_START_CLOSEST_WAYPOINT]
+            SmartAI::SRC_TYPE_ACTIONLIST, [SmartAction::ACTION_WP_START, SmartAction::ACTION_START_CLOSEST_WAYPOINT, SmartAction::ACTION_AC_WAYPOINT_START],
+            SmartAction::ACTION_AC_WAYPOINT_START, SmartTarget::TARGET_SELF
         ));
 
         // AC: WP_START reads its path from `waypoints` (param2), START_CLOSEST_WAYPOINT takes a path id range (param1 - param2)
-        // from waypoint_data or `waypoints` (param5 = pathSource 0 / 1). `waypoints` ids are offset, as they may collide with waypoint_data ids
+        // from waypoint_data or `waypoints` (param5 = pathSource 0 / 1), WAYPOINT_START takes one path id (param1)
+        // from waypoint_data or `waypoints` (param3 = pathSource 0 / 1); only self-targeted WAYPOINT_START rows are read, the others move a
+        // summon or another spawn along the path. `waypoints` ids are offset, as they may collide with waypoint_data ids
         $fixed = $flex = $smartPaths = $smartIds = $wpIds = [];
         foreach ($smartWP as $s)
         {
@@ -504,6 +508,19 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             {
                 $fixed[$s['entryorguid']] = $s['action_param2'] + self::SMART_PATH_OFFSET;
                 $smartIds[] = $s['action_param2'];
+            }
+            else if ($s['action_type'] == SmartAction::ACTION_AC_WAYPOINT_START)
+            {
+                if ($s['action_param3'] == 1)
+                {
+                    $fixed[$s['entryorguid']] = $s['action_param1'] + self::SMART_PATH_OFFSET;
+                    $smartIds[] = $s['action_param1'];
+                }
+                else
+                {
+                    $fixed[$s['entryorguid']] = $s['action_param1'];
+                    $wpIds[] = $s['action_param1'];
+                }
             }
             else // SmartAction::ACTION_START_CLOSEST_WAYPOINT
             {
