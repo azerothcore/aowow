@@ -26,8 +26,8 @@ jobs:
           docker compose up -d
           cd ..
 
-          # the world DB is imported after the containers start
-          timeout 1800 bash -c 'until mysql -u root -ppassword -P 63306 -h 127.0.0.1 -e "SELECT 1 FROM acore_world.version" >/dev/null 2>&1; do sleep 15; done'
+          # wait for the worldserver: it writes acore_auth.uptime once the DB import and updates are done
+          timeout 1800 bash -c 'until [ -n "$(mysql -u root -ppassword -P 63306 -h 127.0.0.1 -s -N -e "SELECT 1 FROM acore_auth.uptime LIMIT 1" 2>/dev/null)" ]; do sleep 15; done'
 
           bash setup/generate-db.sh
 
