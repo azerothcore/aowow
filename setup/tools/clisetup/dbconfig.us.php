@@ -224,7 +224,7 @@ CLISetup::registerUtility(new class extends UtilityScript
                     case DB_WORLD:
                         if (!DB::World()->selectCell('SHOW TABLES LIKE %s', 'version'))
                             $error[] = ' * '.$what.': doesn\'t seem to contain TrinityCore world tables!';
-                        else if (DB::World()->selectCell('SELECT `cache_id` FROM `version`') < TDB_WORLD_MINIMUM_VER)
+                        else if (($v = DB::World()->selectRow('SELECT `db_version`, `cache_id` FROM `version`')) && !self::isAzerothCore($v['db_version']) && $v['cache_id'] < TDB_WORLD_MINIMUM_VER)
                             $error[] = ' * '.$what.': TDB world db is structurally outdated! (min rev.: '.CLI::bold(TDB_WORLD_MINIMUM_VER).')';
                         break;
                     default:
@@ -236,6 +236,12 @@ CLISetup::registerUtility(new class extends UtilityScript
         }
 
         return empty($error);
+    }
+
+    // AzerothCore keeps its own numbering in version.cache_id, so the TDB revision checks don't apply
+    private static function isAzerothCore(string $dbVersion) : bool
+    {
+        return str_contains($dbVersion, 'ACDB');
     }
 
     private function testDB(int $idx, string $name, array $dbInfo) : array
@@ -284,8 +290,11 @@ CLISetup::registerUtility(new class extends UtilityScript
                                     $ok   = true;
                                 }
                             }
-                            else if (strpos($vString, 'ACDB') === 0)
-                                $note = CLI::yellow('DB test found AzerothCore DB version. AzerothCore DB structure is not supported!');
+                            else if (self::isAzerothCore($vString))
+                            {
+                                $note = 'AzerothCore DB version @ ' . $vString;
+                                $ok   = true;
+                            }
                             else
                                 $note = CLI::yellow('DB test found unexpected vendor in expected version table. Uhh.. Good Luck..!?');
                         }
