@@ -1076,7 +1076,7 @@ var mn_reputation = [
 ];
 
 var mn_community = [
-    // [3,"论坛","http://forums.battle.net",null,{tinyIcon: g_staticUrl + "/images/icons/forum.png"}],
+    [3,"Discord","https://discord.com/invite/gkt4y2x",null,{tinyIcon: g_staticUrl + "/images/icons/discord.png"}],
     // [7,"博客","http://wordpress.com",null,{tinyIcon: g_staticUrl + "/images/icons/blog.png"}],
     // [4,"IRC频道","http://webchat.quakenet.org/",null,{tinyIcon: g_staticUrl + "/images/icons/irc.png"}],
     [,"社区"],

@@ -54,3 +54,6 @@ composer.phar
 /aowow_update.sql
 /acore_world.sql
 /aowow_db.sql.zip
+
+# others
+**/.DS_store
