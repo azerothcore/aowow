@@ -18,7 +18,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     );
 
     protected array $dbcSourceFiles  = ['worldmaptransforms', 'worldmaparea', 'map', 'mapdifficulty', 'areatable', 'lfgdungeons', 'battlemasterlist', 'areatrigger'];
-    protected array $worldDependency = ['access_requirement', 'areatrigger_teleport'];
+    protected array $worldDependency = ['dungeon_access_template', 'dungeon_access_requirements', 'areatrigger_teleport'];
     protected array $setupAfter      = [['dungeonmap', 'worldmaparea'], []];
 
     public function generate() : bool
@@ -77,21 +77,22 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         // attach DeathknightStart dungeon to Eastern Kingdoms
         DB::Aowow()->query('UPDATE ::zones SET `category` = 0 WHERE `parentArea` = 4298 OR `id` = 4298');
 
-        // get requirements from world.access_requirement
+        // get requirements from world.dungeon_access_template + dungeon_access_requirements (requirement_type: 0 achievement, 1 quest, 2 item)
         $zoneReq = DB::World()->selectAssoc(
-           'SELECT   `mapId` AS ARRAY_KEY,
-                     MIN(`level_min`) AS "reqLevel",
-                     MAX(IF(`difficulty` > 0, `level_min`,  0)) AS "heroicLevel",
-                     MAX(IF(`difficulty` = 0, `item_level`, 0)) AS "reqItemLevelN",
-                     MAX(IF(`difficulty` > 0, `item_level`, 0)) AS "reqItemLevelH",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` = 0 AND `item`, `item`, NULL) SEPARATOR " "), GROUP_CONCAT(IF(`difficulty` = 0 AND `item2` AND `item2` <> `item`, `item2`, NULL) SEPARATOR " ")) AS "reqItemN",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` > 0 AND `item`, `item`, NULL) SEPARATOR " "), GROUP_CONCAT(IF(`difficulty` > 0 AND `item2` AND `item2` <> `item`, `item2`, NULL) SEPARATOR " ")) AS "reqItemH",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` = 0 AND `quest_done_A`, `quest_done_A`, NULL) SEPARATOR " "), GROUP_CONCAT(IF(`difficulty` = 0 AND `quest_done_H` AND `quest_done_H` <> `quest_done_A`, `quest_done_H`, NULL) SEPARATOR " ")) AS "reqQuestN",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` > 0 AND `quest_done_A`, `quest_done_A`, NULL) SEPARATOR " "), GROUP_CONCAT(IF(`difficulty` > 0 AND `quest_done_H` AND `quest_done_H` <> `quest_done_A`, `quest_done_H`, NULL) SEPARATOR " ")) AS "reqQuestH",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` = 0 AND `completed_achievement`, `completed_achievement`, NULL) SEPARATOR " ")) AS "reqAchievementN",
-                     CONCAT_WS(" ", GROUP_CONCAT(IF(`difficulty` > 0 AND `completed_achievement`, `completed_achievement`, NULL) SEPARATOR " ")) AS "reqAchievementH"
-            FROM     access_requirement
-            GROUP BY `mapId`'
+           'SELECT    dat.`map_id` AS ARRAY_KEY,
+                      MIN(dat.`min_level`) AS "reqLevel",
+                      MAX(IF(dat.`difficulty` > 0, dat.`min_level`, 0)) AS "heroicLevel",
+                      MAX(IF(dat.`difficulty` = 0, dat.`min_avg_item_level`, 0)) AS "reqItemLevelN",
+                      MAX(IF(dat.`difficulty` > 0, dat.`min_avg_item_level`, 0)) AS "reqItemLevelH",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` = 0 AND dar.`requirement_type` = 2, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqItemN",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` > 0 AND dar.`requirement_type` = 2, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqItemH",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` = 0 AND dar.`requirement_type` = 1, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqQuestN",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` > 0 AND dar.`requirement_type` = 1, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqQuestH",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` = 0 AND dar.`requirement_type` = 0, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqAchievementN",
+                      GROUP_CONCAT(DISTINCT IF(dat.`difficulty` > 0 AND dar.`requirement_type` = 0, dar.`requirement_id`, NULL) SEPARATOR " ") AS "reqAchievementH"
+            FROM      dungeon_access_template dat
+            LEFT JOIN dungeon_access_requirements dar ON dar.`dungeon_access_id` = dat.`id`
+            GROUP BY  dat.`map_id`'
         );
 
         $heroics = DB::Aowow()->selectCol('SELECT DISTINCT `mapId` FROM ::zones WHERE `type` IN (5, 8)');

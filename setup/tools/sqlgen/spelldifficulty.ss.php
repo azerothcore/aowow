@@ -25,7 +25,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
 
         DB::Aowow()->qry('INSERT INTO ::spelldifficulty SELECT GREATEST(`normal10`, 0), GREATEST(`normal25`, 0), GREATEST(`heroic10`, 0), GREATEST(`heroic25`, 0), IF(`heroic10` > 0, 2, 0) FROM dbc_spelldifficulty');
 
-        $rows = DB::World()->selectAssoc('SELECT `spellid0`, `spellid1`, `spellid2`, `spellid3`, IF(`spellid2` > 0, 2, 0) FROM spelldifficulty_dbc');
+        $rows = DB::World()->selectAssoc('SELECT `DifficultySpellID_1`, `DifficultySpellID_2`, `DifficultySpellID_3`, `DifficultySpellID_4`, IF(`DifficultySpellID_3` > 0, 2, 0) FROM spelldifficulty_dbc');
         foreach ($rows as $r)
             DB::Aowow()->qry('INSERT INTO ::spelldifficulty VALUES %l', $r);
 

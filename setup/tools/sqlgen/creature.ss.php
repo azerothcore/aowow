@@ -16,7 +16,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
     );
 
     protected array $dbcSourceFiles  = ['creaturedisplayinfo', 'creaturedisplayinfoextra'];
-    protected array $worldDependency = ['creature_template', 'creature_template_addon', 'creature_template_locale', 'creature_template_resistance', 'creature_template_spell', 'creature_classlevelstats', 'creature_default_trainer', 'trainer', 'instance_encounters'];
+    protected array $worldDependency = ['creature_template', 'creature_template_addon', 'creature_template_locale', 'creature_template_resistance', 'creature_template_spell', 'creature_classlevelstats', 'creature_default_trainer', 'trainer', 'instance_encounters', 'creature_template_model', 'creature_immunities'];
 
     public function generate() : bool
     {
@@ -25,7 +25,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       IF(ie.creditEntry IS NULL, 0, %i) AS cuFlags,
                       difficulty_entry_1, difficulty_entry_2, difficulty_entry_3,
                       KillCredit1, KillCredit2,
-                      modelid1, modelid2, modelid3, modelid4,
+                      IFNULL(ctm0.CreatureDisplayID, 0), IFNULL(ctm1.CreatureDisplayID, 0), IFNULL(ctm2.CreatureDisplayID, 0), IFNULL(ctm3.CreatureDisplayID, 0),
                       "" AS textureString,
                       0 AS modelId,
                       0 AS humanoid,                        -- uses creaturedisplayinfoextra
@@ -44,7 +44,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       BaseVariance,
                       RangeVariance,
                       unit_class,
-                      unit_flags, unit_flags2, dynamicflags, IFNULL(cta.PvPFlags, 0),
+                      unit_flags, unit_flags2, dynamicflags, IFNULL((cta.bytes2 >> 8) & 0xFF, 0),  -- AC: PvPFlags is byte 1 of bytes2
                       family,
                       IFNULL(t.Type, 0),
                       IFNULL(t.Requirement, 0),
@@ -69,8 +69,8 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       max.basearmor * ct.ArmorModifier AS armorMax,
                       IFNULL(ctr1.Resistance, 0), IFNULL(ctr2.Resistance, 0), IFNULL(ctr3.Resistance, 0), IFNULL(ctr4.Resistance, 0), IFNULL(ctr5.Resistance, 0), IFNULL(ctr6.Resistance, 0),
                       RacialLeader,
-                      mechanic_immune_mask,
-                      spell_school_immune_mask,
+                      IFNULL(ci.MechanicsMask, 0),
+                      IFNULL(ci.SchoolMask, 0),
                       flags_extra,
                       NULLIF(IF(ScriptName <> "", ScriptName, AIName), ""),
                       StringId
@@ -78,6 +78,11 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             JOIN      creature_classlevelstats min ON ct.unit_class = min.class AND ct.minlevel = min.level
             JOIN      creature_classlevelstats max ON ct.unit_class = max.class AND ct.maxlevel = max.level
             LEFT JOIN creature_template_addon  cta ON cta.entry = ct.entry
+            LEFT JOIN creature_immunities ci ON ci.ID = ct.CreatureImmunitiesId
+            LEFT JOIN creature_template_model ctm0 ON ctm0.CreatureID = ct.entry AND ctm0.Idx = 0
+            LEFT JOIN creature_template_model ctm1 ON ctm1.CreatureID = ct.entry AND ctm1.Idx = 1
+            LEFT JOIN creature_template_model ctm2 ON ctm2.CreatureID = ct.entry AND ctm2.Idx = 2
+            LEFT JOIN creature_template_model ctm3 ON ctm3.CreatureID = ct.entry AND ctm3.Idx = 3
             LEFT JOIN creature_default_trainer cdt ON cdt.CreatureId = ct.entry
             LEFT JOIN trainer t ON t.Id = cdt.TrainerId
             LEFT JOIN creature_template_locale ctl2 ON ct.entry = ctl2.entry AND ctl2.`locale` = "frFR"

@@ -74,7 +74,7 @@ CLISetup::registerSetup('sql', new class extends SetupScript
 
         CLI::write('[achievement] - serverside achievement data');
 
-        $serverAchievements = DB::World()->selectAssoc('SELECT `ID` AS "id", IF(`requiredFaction` = -1, 3, IF(`requiredFaction` = 0, 2, 1)) AS "faction", `mapID` AS "map", `points`, `flags`, `count` AS "reqCriteriaCount", `refAchievement` FROM achievement_dbc');
+        $serverAchievements = DB::World()->selectAssoc('SELECT `ID` AS "id", IF(`Faction` = -1, 3, IF(`Faction` = 0, 2, 1)) AS "faction", `Instance_Id` AS "map", `Points` AS "points", `Flags` AS "flags", `Minimum_Criteria` AS "reqCriteriaCount", `Shares_Criteria` AS "refAchievement" FROM achievement_dbc');
 
         foreach ($serverAchievements as &$sa)
         {

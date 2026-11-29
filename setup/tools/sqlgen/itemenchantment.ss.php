@@ -27,7 +27,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
             FROM        dbc_spellitemenchantment'
         );
 
-        $cuProcs = DB::World()->selectAssoc('SELECT `EnchantID` AS ARRAY_KEY, `Chance` AS `procChance`, `ProcsPerMinute` AS `ppmRate` FROM spell_enchant_proc_data');
+        $cuProcs = DB::World()->selectAssoc('SELECT `entry` AS ARRAY_KEY, `customChance` AS `procChance`, `PPMChance` AS `ppmRate` FROM spell_enchant_proc_data');
         foreach ($cuProcs as $id => $vals)
             DB::Aowow()->qry('UPDATE ::itemenchantment SET %a WHERE `id` = %i', $vals, $id);
 
