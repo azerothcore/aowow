@@ -67,9 +67,10 @@ wget -q https://raw.githubusercontent.com/wowgaming/3.3.5-interface-files/refs/h
 sql -e "SET GLOBAL range_optimizer_max_mem_size = 0;"
 sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '3' WHERE \`key\` = 'debug'; UPDATE aowow_config SET \`value\` = '1' WHERE \`key\` = 'locales';"
 
-php aowow --update
+# same order as php aowow --setup: updates come last and re-run the sql/build scripts they schedule
 php aowow --sql
 php aowow --build="$BUILD_SCRIPTS"
+php aowow --update
 
 sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '0' WHERE \`key\` IN ('debug', 'maintenance');"
 
