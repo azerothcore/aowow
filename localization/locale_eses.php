@@ -701,7 +701,7 @@ $lang = array(
     ),
     'smartAI' => array(
         'eventUNK'      => '[span class=q10]Evento desconocido #[b class=q1]%d[/b] en uso.[/span]',
-        'eventTT'       => '[b class=q1]Tipo de Evento %d[/b][br][table][tr][td]Máscara de Fase[/td][td=header]0x%04X[/td][/tr][tr][td]Probabilidad[/td][td=header]%d%%[/td][/tr][tr][td]Banderas[/td][td=header]0x%04X[/td][/tr][tr][td]Parámetro1[/td][td=header]%d[/td][/tr][tr][td]Parámetro2[/td][td=header]%d[/td][/tr][tr][td]Parámetro3[/td][td=header]%d[/td][/tr][tr][td]Parámetro4[/td][td=header]%d[/td][/tr][tr][td]Parámetro5[/td][td=header]%d[/td][/tr][/table]',
+        'eventTT'       => '[b class=q1]Tipo de Evento %d[/b][br][table][tr][td]Máscara de Fase[/td][td=header]0x%04X[/td][/tr][tr][td]Probabilidad[/td][td=header]%d%%[/td][/tr][tr][td]Banderas[/td][td=header]0x%04X[/td][/tr][tr][td]Parámetro1[/td][td=header]%d[/td][/tr][tr][td]Parámetro2[/td][td=header]%d[/td][/tr][tr][td]Parámetro3[/td][td=header]%d[/td][/tr][tr][td]Parámetro4[/td][td=header]%d[/td][/tr][tr][td]Parámetro5[/td][td=header]%d[/td][/tr][tr][td]Parámetro6[/td][td=header]%d[/td][/tr][/table]',
         'events'        => array(
             SmartEvent::EVENT_UPDATE_IC               => ['(%12$d)?:Cuando está en combate, ;(%11$s)?Después de %11$s:Instantáneamente;', 'Repetir cada %s'],
             SmartEvent::EVENT_UPDATE_OOC              => ['(%12$d)?:Cuando está fuera de combate, ;(%11$s)?Después de %11$s:Instantáneamente;', 'Repetir cada %s'],
@@ -793,7 +793,18 @@ $lang = array(
             SmartEvent::EVENT_SEND_EVENT_TRIGGER      => null,
             SmartEvent::EVENT_AREATRIGGER_EXIT        => null,
             SmartEvent::EVENT_ON_AURA_APPLIED         => ['Al aplicar el aura [spell=%1$d]', 'Enfriamiento: %s'],
-            SmartEvent::EVENT_ON_AURA_REMOVED         => ['Al eliminar el aura [spell=%1$d]', 'Enfriamiento: %s']
+            SmartEvent::EVENT_ON_AURA_REMOVED         => ['Al eliminar el aura [spell=%1$d]', 'Enfriamiento: %s'],
+            // AzerothCore
+/*101*/     SmartEvent::EVENT_AC_NEAR_PLAYERS             => ['%1$d or more players within %2$dm(%11$s)? [small class=q0](first check after %11$s)[/small]:;', 'Repeat every %s'],
+            SmartEvent::EVENT_AC_NEAR_PLAYERS_NEGATION    => ['Fewer than %1$d players within %2$dm(%11$s)? [small class=q0](first check after %11$s)[/small]:;', 'Repeat every %s'],
+            SmartEvent::EVENT_AC_NEAR_UNIT                => ['%3$d or more (%11$s)?%11$s:units; within %4$dm', 'Check every %s'],
+            SmartEvent::EVENT_AC_NEAR_UNIT_NEGATION       => ['Fewer than %3$d (%11$s)?%11$s:units; within %4$dm', 'Check every %s'],
+            SmartEvent::EVENT_AC_AREA_CASTING             => ['A player on my threat list(%12$s)? within %12$sm:; is casting(%11$s)? [small class=q0](first check after %11$s)[/small]:;', 'Repeat every %s'],
+            SmartEvent::EVENT_AC_AREA_RANGE               => ['A unit on my threat list is within %12$sm(%11$s)? [small class=q0](first check after %11$s)[/small]:;', 'Repeat every %s'],
+            SmartEvent::EVENT_AC_SUMMONED_UNIT_EVADE      => ['My summoned (%1$d)?[npc=%1$d]:NPC; evades', 'Cooldown: %s'],
+            SmartEvent::EVENT_AC_WAYPOINT_REACHED         => ['Reaching (%1$d)?waypoint #[b]%1$d[/b]:any waypoint;(%2$d)? on path #[b]%2$d[/b]:;', ''],
+            SmartEvent::EVENT_AC_WAYPOINT_ENDED           => ['Ending current path on (%1$d)?waypoint #[b]%1$d[/b]:any waypoint;(%2$d)? on path #[b]%2$d[/b]:;', ''],
+/*110*/     SmartEvent::EVENT_AC_IS_IN_MELEE_RANGE        => ['My victim is (%6$d)?out of:within; melee range(%5$d)? (%5$dm):;(%11$s)? [small class=q0](first check after %11$s)[/small]:;', 'Repeat every %s']
         ),
         'eventFlags'    => array(
             SmartEvent::FLAG_NO_REPEAT     => 'Sin repetir',
@@ -959,7 +970,49 @@ $lang = array(
             SmartAction::ACTION_ADD_TO_STORED_TARGET_LIST          => ['Agregar #target# como objetivo a la lista #%1$d.', ''],
             SmartAction::ACTION_BECOME_PERSONAL_CLONE_FOR_PLAYER   => null,
 /*150*/     SmartAction::ACTION_TRIGGER_GAME_EVENT                 => null,
-            SmartAction::ACTION_DO_ACTION                          => null
+            SmartAction::ACTION_DO_ACTION                          => null,
+            // AzerothCore
+/*201*/     SmartAction::ACTION_AC_MOVE_TO_POS_TARGET              => ['Move #target# to Point #[b]%1$d[/b] at the given coordinates.', 'Destination not forced'],
+            SmartAction::ACTION_AC_EXIT_VEHICLE                    => ['#target# exits its vehicle.', ''],
+            SmartAction::ACTION_AC_SET_UNIT_MOVEMENT_FLAGS         => ['Set movement flags of #target# to [b]0x%1$X[/b].', ''],
+            SmartAction::ACTION_AC_SET_COMBAT_DISTANCE             => ['Set combat distance of #target# to %1$dm.', ''],
+            SmartAction::ACTION_AC_DISMOUNT                        => ['#target# dismounts.', ''],
+            SmartAction::ACTION_AC_SET_HOVER                       => ['(%1$d)?Enable:Disable; hovering for #target#.', ''],
+            SmartAction::ACTION_AC_ADD_IMMUNITY                    => ['Make #target# immune to type [b]%1$d[/b], value [b]%3$d[/b](%2$d)?, source spell #[b]%2$d[/b]:;.', ''],
+            SmartAction::ACTION_AC_REMOVE_IMMUNITY                 => ['Remove immunity to type [b]%1$d[/b], value [b]%3$d[/b](%2$d)?, source spell #[b]%2$d[/b]:; from #target#.', ''],
+/*210*/     SmartAction::ACTION_AC_FALL                            => ['#target# falls to the ground.', ''],
+            SmartAction::ACTION_AC_SET_EVENT_FLAG_RESET            => ['(%1$d)?Allow:Prevent; resetting the Event Phase when the AI resets.', ''],
+            SmartAction::ACTION_AC_STOP_MOTION                     => ['#target# (%1$d)?stops moving:keeps moving;(%2$d)? and drops its current movement:;.', ''],
+            SmartAction::ACTION_AC_NO_ENVIRONMENT_UPDATE           => ['#target# stops updating its environment state (swimming, flying, falling).', ''],
+            SmartAction::ACTION_AC_ZONE_UNDER_ATTACK               => ['Announce that the zone of #target# is under attack.', ''],
+            SmartAction::ACTION_AC_LOAD_GRID                       => ['Load the map grid at the given coordinates.', ''],
+            SmartAction::ACTION_AC_MUSIC                           => ['Play music to (%11$d)?#target#:;(%12$d)?all players in the zone:;(%13$d)?all players in the area:;:[div][sound=%1$d][/div]', 'Only heard by the target'],
+            SmartAction::ACTION_AC_RANDOM_MUSIC                    => ['Play random music to (%12$d)?#target#:;(%13$d)?all players in the zone:;(%14$d)?all players in the area:;:%11$s', 'Only heard by the target'],
+            SmartAction::ACTION_AC_CUSTOM_CAST                     => ['Cast [spell=%1$d] at #target#(%3$d)?, BasePoint0 [b]%3$d[/b]:;(%4$d)?, BasePoint1 [b]%4$d[/b]:;(%5$d)?, BasePoint2 [b]%5$d[/b]:;.', '%1$s'],
+            SmartAction::ACTION_AC_CONE_SUMMON                     => ['Summon [npc=%1$d](%2$d)? for %11$s:; in a cone of %6$d° and %5$dm length ([b]%3$d[/b]m between rows, [b]%4$d[/b]m between summons).', ''],
+/*220*/     SmartAction::ACTION_AC_PLAYER_TALK                     => ['#target# (%2$d)?yells:says; (%11$d)?[i]"%12$s"[/i]:acore_string #[b]%1$d[/b];', ''],
+            SmartAction::ACTION_AC_VORTEX_SUMMON                   => ['Summon [npc=%1$d](%2$d)? for %11$s:; in a spiral around #target#, up to %5$dm away.', ''],
+            SmartAction::ACTION_AC_CU_ENCOUNTER_START              => ['Reset spell cooldowns of #target# and remove Heroism/Bloodlust debuffs.', ''],
+            SmartAction::ACTION_AC_DO_ACTION                       => ['Call DoAction [b]%11$d[/b] on (%3$d)?the instance script:#target#;.', ''],
+            SmartAction::ACTION_AC_ATTACK_STOP                     => ['#target# stops attacking.', ''],
+            SmartAction::ACTION_AC_SET_GUID                        => ['Send (%1$d)?the invoker\'s:my own; GUID to #target# (index [b]%2$d[/b]).', ''],
+            SmartAction::ACTION_AC_SCRIPTED_SPAWN                  => ['(%11$d)?Disable respawning of #target#:;(%14$d)? without despawning it:;(%12$d)?Respawn #target# once:;(%13$d)?Enable respawning of #target#:;(%15$s)?, respawning in %15$s:;.', ''],
+            SmartAction::ACTION_AC_SET_SCALE                       => ['Set scale of #target# to %1$d%%.', ''],
+            SmartAction::ACTION_AC_SUMMON_RADIAL                   => ['Summon %3$d× [npc=%1$d](%2$d)? for %11$s:; around me, starting at %4$d° in %5$d° steps(%6$d)?, %6$dm away:;.', ''],
+            SmartAction::ACTION_AC_PLAY_SPELL_VISUAL               => ['Play SpellVisual #[b]%1$d[/b] on #target#.', ''],
+/*230*/     SmartAction::ACTION_AC_FOLLOW_GROUP                    => ['(%1$d)?#target# follows me in %11$s formation at %12$dm:#target# stops following;.', ''],
+            SmartAction::ACTION_AC_SET_ORIENTATION_TARGET          => ['#target# turns (%11$s)?to face %11$s:to its home orientation;.', ''],
+            SmartAction::ACTION_AC_WAYPOINT_START                  => ['#target# starts (%2$d)?repeating :;waypoint path #[b]%1$d[/b](%3$d)? from the waypoints table:;.', ''],
+            SmartAction::ACTION_AC_WAYPOINT_DATA_RANDOM            => ['#target# starts (%3$d)?repeating :;a random waypoint path between #[b]%1$d[/b] and #[b]%2$d[/b].', ''],
+            SmartAction::ACTION_AC_MOVEMENT_STOP                   => ['#target# stops moving.', ''],
+            SmartAction::ACTION_AC_MOVEMENT_PAUSE                  => ['#target# pauses movement(%1$d)? for %11$s:;.', ''],
+            SmartAction::ACTION_AC_MOVEMENT_RESUME                 => ['#target# resumes movement(%1$d)? after %11$s:;.', ''],
+            SmartAction::ACTION_AC_WORLD_SCRIPT                    => ['Trigger world state event #[b]%1$d[/b] with param [b]%2$d[/b].', ''],
+            SmartAction::ACTION_AC_DISABLE_REWARD                  => ['(%1$d)?Disable:Enable; reputation and (%2$d)?disable:enable; loot rewards of #target#.', ''],
+            SmartAction::ACTION_AC_SET_ANIM_TIER                   => ['Set animation tier of #target# to %11$s.', ''],
+/*240*/     SmartAction::ACTION_AC_SET_GOSSIP_MENU                 => ['Set gossip menu of #target# to #[b]%1$d[/b].', ''],
+            SmartAction::ACTION_AC_SUMMON_GAMEOBJECT_GROUP         => ['Summon Gameobject Group #[b]%1$d[/b].[br](%11$s)?[span class=breadcrumb-arrow]&nbsp;[/span]%11$s:[span class=q0]<empty group>[/span];', ''],
+            SmartAction::ACTION_AC_INC_DATA                        => ['Increase data field #[b]%1$d[/b] of #target# by [b]%2$d[/b].', '']
         ),
         'targetUNK'     => '[span class=q10]objetivo desconocido #[b class=q1]%d[/b][/span]',
         'targetTT'      => '[b class=q1]Tipo de Objetivo %d[/b][br][table][tr][td]Parámetro1[/td][td=header]%d[/td][/tr][tr][td]Parámetro2[/td][td=header]%d[/td][/tr][tr][td]Parámetro3[/td][td=header]%d[/td][/tr][tr][td]Parámetro4[/td][td=header]%d[/td][/tr][tr][td]X[/td][td=header]%17$.2f[/td][/tr][tr][td]Y[/td][td=header]%18$.2f[/td][/tr][tr][td]Z[/td][td=header]%19$.2f[/td][/tr][tr][td]O[/td][td=header]%20$.2f[/td][/tr][/table]',
@@ -994,7 +1047,15 @@ $lang = array(
             SmartTarget::TARGET_LOOT_RECIPIENTS        => 'todos los jugadores elegibles para botín',
             SmartTarget::TARGET_FARTHEST               => 'el (%2$d)?jugador:unidad; más alejado en combate dentro de %1$dm(%3$d)? y línea de visión:;',
             SmartTarget::TARGET_VEHICLE_PASSENGER      => 'accesorio del vehículo en (%1$d)?asiento %11$s:todos los asientos;',
-/*30*/      SmartTarget::TARGET_CLOSEST_UNSPAWNED_GO   => 'el objeto de juego no generado más cercano (%1$d)?[object=%1$d]:; dentro de %11$sm'
+/*30*/      SmartTarget::TARGET_CLOSEST_UNSPAWNED_GO   => 'el objeto de juego no generado más cercano (%1$d)?[object=%1$d]:; dentro de %11$sm',
+            // AzerothCore
+/*201*/     SmartTarget::TARGET_AC_PLAYER_WITH_AURA       => 'players (%2$d)?without:with; [spell=%1$d](%11$s)? within %11$sm:;(%12$d)?, at most %12$d:;',
+            SmartTarget::TARGET_AC_RANDOM_POINT           => 'random point within %1$dm of (%3$d)?self:world coordinates;(%2$d)?, %2$d times:;',
+            SmartTarget::TARGET_AC_ROLE_SELECTION         => 'players with role %11$s within %1$dm(%3$d)?, at most %3$d:;',
+            SmartTarget::TARGET_AC_SUMMONED_CREATURES     => 'my (%11$d)?living :;(%12$d)?dead :;summoned (%1$d)?[npc=%1$d]:creatures;',
+            SmartTarget::TARGET_AC_INSTANCE_STORAGE       => '(%11$d)?gameobject:creature; in instance data #[b]%1$d[/b]',
+            SmartTarget::TARGET_AC_FORMATION              => '(%11$d)?members of my formation:;(%12$d)?my formation leader:;(%13$d)?my whole formation:;(%2$d)? ([npc=%2$d] only):;(%3$d)?, excluding me:;',
+            SmartTarget::TARGET_AC_SHARED_OWNER_ENTITIES  => 'other (%11$d)?gameobjects:creatures;(%12$s)? (%12$s):; sharing my owner(%3$d)? within %3$dm:;'
         ),
         'castFlags'     => array(
             SmartAI::CAST_FLAG_INTERRUPT_PREV => 'Interrumpir lanzamiento actual',
@@ -1017,6 +1078,9 @@ $lang = array(
         'weatherStates'  => ['Despejado', 'Niebla', 'Llovizna', 'Lluvia ligera', 'Lluvia media', 'Lluvia fuerte', 'Nieve ligera', 'Nieve media', 'Nieve fuerte', 22 => 'Tormenta de arena ligera', 41=> 'Tormenta de arena media', 42 => 'Tormenta de arena fuerte', 86 => 'Truenos', 90 => 'Lluvia negra', 106 => 'Nieve negra'],
         'hostilityModes' => ['hostil', 'no hostil', ''/*cualquiera*/],
         'motionTypes'    => ['MovimientoIdle', 'MovimientoAleatorio', 'MovimientoRuta', null, 'MovimientoConfundido', 'MovimientoPersecución', 'MovimientoCasa', 'MovimientoVuelo', 'MovimientoPunto', 'MovimientoHuyendo', 'MovimientoDistraído', 'MovimientoAsistencia', 'MovimientoAsistenciaDistraído', 'MovimientoHuidaTemporizada', 'MovimientoSeguir', 'MovimientoRotar', 'MovimientoEfecto', 'MovimientoCadenaSpline', 'MovimientoFormación'],
+        // AzerothCore
+        'followTypes'    => [1 => 'circle', 'semi-circle behind', 'semi-circle in front', 'line', 'column', 'angular', 'single file'],
+        'animTiers'      => ['ground', 'swimming', 'hovering', 'flying', 'submerged'],
 
         'GOStateUNK'       => '[span class=q10]estado de objeto desconocido #[b class=q1]%d[/b][/span]',
         'summonTypeUNK'    => '[span class=q10]tipo de invocación desconocido #[b class=q1]%d[/b][/span]',
@@ -1029,6 +1093,9 @@ $lang = array(
         'powerTypeUNK'     => '[span class=q10]recurso desconocido #[b class=q1]%d[/b][/span]',
         'hostilityModeUNK' => '[span class=q10]modo de hostilidad desconocido #[b class=q1]%d[/b][/span]',
         'motionTypeUNK'    => '[span class=q10]tipo de movimiento desconocido #[b class=q1]%d[/b][/span]',
+        // AzerothCore
+        'followTypeUNK'    => '[span class=q10]unknown follow type #[b class=q1]%d[/b][/span]',
+        'animTierUNK'      => '[span class=q10]unknown AnimTier #[b class=q1]%d[/b][/span]',
         'entityUNK'        => '[b class=q10]entidad desconocida[/b]',
 
         'empty'         => '[span class=q0]<vacío>[/span]'

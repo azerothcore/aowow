@@ -164,7 +164,50 @@ class SmartAction
     public const int ACTION_TRIGGER_GAME_EVENT                 = 150; //  [RESERVED]
     public const int ACTION_DO_ACTION                          = 151; //  [RESERVED]
 
-    public const array ACTION_ALL_SPELLCASTS         = [self::ACTION_CAST, self::ACTION_ADD_AURA, self::ACTION_INVOKER_CAST, self::ACTION_SELF_CAST, self::ACTION_CROSS_CAST];
+    // AzerothCore
+    public const int ACTION_AC_MOVE_TO_POS_TARGET              = 201; //  Move target creatures to the target coordinates.
+    public const int ACTION_AC_EXIT_VEHICLE                    = 203; //  Make target units leave their vehicle.
+    public const int ACTION_AC_SET_UNIT_MOVEMENT_FLAGS         = 204; //  Set MovementFlags on target units.
+    public const int ACTION_AC_SET_COMBAT_DISTANCE             = 205; //  Set combat distance of target creatures.
+    public const int ACTION_AC_DISMOUNT                        = 206; //  Dismount target units.
+    public const int ACTION_AC_SET_HOVER                       = 207; //  Enable/Disable hovering of target units.
+    public const int ACTION_AC_ADD_IMMUNITY                    = 208; //  Apply spell immunity to target units.
+    public const int ACTION_AC_REMOVE_IMMUNITY                 = 209; //  Remove spell immunity from target units.
+    public const int ACTION_AC_FALL                            = 210; //  Make target units fall to the ground.
+    public const int ACTION_AC_SET_EVENT_FLAG_RESET            = 211; //  Allow/Prevent resetting the event phase when the AI resets.
+    public const int ACTION_AC_STOP_MOTION                     = 212; //  Stop movement and/or expire the current movement generator.
+    public const int ACTION_AC_NO_ENVIRONMENT_UPDATE           = 213; //  Target units stop updating their environment state.
+    public const int ACTION_AC_ZONE_UNDER_ATTACK               = 214; //  Send "zone under attack" message.
+    public const int ACTION_AC_LOAD_GRID                       = 215; //  Load the grid at the target coordinates.
+    public const int ACTION_AC_MUSIC                           = 216; //  Play music.
+    public const int ACTION_AC_RANDOM_MUSIC                    = 217; //  Play random music.
+    public const int ACTION_AC_CUSTOM_CAST                     = 218; //  Cast spell with custom base points.
+    public const int ACTION_AC_CONE_SUMMON                     = 219; //  Summon creatures in a cone.
+    public const int ACTION_AC_PLAYER_TALK                     = 220; //  Make target players say/yell an acore_string.
+    public const int ACTION_AC_VORTEX_SUMMON                   = 221; //  Summon creatures in a spiral.
+    public const int ACTION_AC_CU_ENCOUNTER_START              = 222; //  Reset cooldowns and remove Heroism/Bloodlust debuffs of target players.
+    public const int ACTION_AC_DO_ACTION                       = 223; //  Call DoAction() on target or instance script.
+    public const int ACTION_AC_ATTACK_STOP                     = 224; //  Target units stop attacking.
+    public const int ACTION_AC_SET_GUID                        = 225; //  Send own or invoker's GUID to target.
+    public const int ACTION_AC_SCRIPTED_SPAWN                  = 226; //  Control respawning of target creatures.
+    public const int ACTION_AC_SET_SCALE                       = 227; //  Set object scale in percent.
+    public const int ACTION_AC_SUMMON_RADIAL                   = 228; //  Summon creatures in a circle.
+    public const int ACTION_AC_PLAY_SPELL_VISUAL               = 229; //  Play SpellVisual on target units.
+    public const int ACTION_AC_FOLLOW_GROUP                    = 230; //  Target creatures follow in formation.
+    public const int ACTION_AC_SET_ORIENTATION_TARGET          = 231; //  Turn target creatures.
+    public const int ACTION_AC_WAYPOINT_START                  = 232; //  Start waypoint path.
+    public const int ACTION_AC_WAYPOINT_DATA_RANDOM            = 233; //  Start random waypoint path from range.
+    public const int ACTION_AC_MOVEMENT_STOP                   = 234; //  Stop movement.
+    public const int ACTION_AC_MOVEMENT_PAUSE                  = 235; //  Pause movement.
+    public const int ACTION_AC_MOVEMENT_RESUME                 = 236; //  Resume movement.
+    public const int ACTION_AC_WORLD_SCRIPT                    = 237; //  Trigger WorldState script event.
+    public const int ACTION_AC_DISABLE_REWARD                  = 238; //  Disable reputation/loot rewards of target creatures.
+    public const int ACTION_AC_SET_ANIM_TIER                   = 239; //  Set AnimTier of target units.
+    public const int ACTION_AC_SET_GOSSIP_MENU                 = 240; //  Set gossip menu of target creatures.
+    public const int ACTION_AC_SUMMON_GAMEOBJECT_GROUP         = 241; //  Summon gameobject group.
+    public const int ACTION_AC_INC_DATA                        = 242; //  Increment data field of target.
+
+    public const array ACTION_ALL_SPELLCASTS         = [self::ACTION_CAST, self::ACTION_ADD_AURA, self::ACTION_INVOKER_CAST, self::ACTION_SELF_CAST, self::ACTION_CROSS_CAST, self::ACTION_AC_CUSTOM_CAST];
     public const array ACTION_ALL_TIMED_ACTION_LISTS = [self::ACTION_CALL_TIMED_ACTIONLIST, self::ACTION_CALL_RANDOM_TIMED_ACTIONLIST, self::ACTION_CALL_RANDOM_RANGE_TIMED_ACTIONLIST];
 
     private const string ACTION_CELL_TPL = '[tooltip name=a-#rowIdx#]%1$s[/tooltip][span tooltip=a-#rowIdx#]%2$s[/span]';
@@ -322,7 +365,50 @@ class SmartAction
         self::ACTION_ADD_TO_STORED_TARGET_LIST          => [null, null, null, null, null, null, 0],  // varID
         self::ACTION_BECOME_PERSONAL_CLONE_FOR_PLAYER   => [null, null, null, null, null, null, 2],  // don't use on 3.3.5a
         self::ACTION_TRIGGER_GAME_EVENT                 => [null, null, null, null, null, null, 2],  // eventId, useSaiTargetAsGameEventSource (RESERVED, PENDING CHERRYPICK)
-        self::ACTION_DO_ACTION                          => [null, null, null, null, null, null, 2]   // actionId (RESERVED, PENDING CHERRYPICK)
+        self::ACTION_DO_ACTION                          => [null, null, null, null, null, null, 2],  // actionId (RESERVED, PENDING CHERRYPICK)
+
+        // AzerothCore
+        self::ACTION_AC_MOVE_TO_POS_TARGET              => [null, null, null, null, null, null, 0],  // pointId, disableForceDestination
+        self::ACTION_AC_EXIT_VEHICLE                    => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_SET_UNIT_MOVEMENT_FLAGS         => [null, null, null, null, null, null, 0],  // flags
+        self::ACTION_AC_SET_COMBAT_DISTANCE             => [null, null, null, null, null, null, 0],  // combatDistance
+        self::ACTION_AC_DISMOUNT                        => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_SET_HOVER                       => [null, null, null, null, null, null, 0],  // 0/1
+        self::ACTION_AC_ADD_IMMUNITY                    => [null, null, null, null, null, null, 0],  // type, id, value
+        self::ACTION_AC_REMOVE_IMMUNITY                 => [null, null, null, null, null, null, 0],  // type, id, value
+        self::ACTION_AC_FALL                            => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_SET_EVENT_FLAG_RESET            => [null, null, null, null, null, null, 0],  // 0/1
+        self::ACTION_AC_STOP_MOTION                     => [null, null, null, null, null, null, 0],  // stopMoving, movementExpired
+        self::ACTION_AC_NO_ENVIRONMENT_UPDATE           => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_ZONE_UNDER_ATTACK               => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_LOAD_GRID                       => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_MUSIC                           => [Type::SOUND, null, null, null, null, null, 0],  // SoundId, onlySelf, type
+        self::ACTION_AC_RANDOM_MUSIC                    => [Type::SOUND, Type::SOUND, Type::SOUND, Type::SOUND, null, null, 0],  // SoundId1, SoundId2, SoundId3, SoundId4, onlySelf, type
+        self::ACTION_AC_CUSTOM_CAST                     => [Type::SPELL, ['castFlags', -1, false], null, null, null, null, 0],  // spellId, castFlags, bp0, bp1, bp2
+        self::ACTION_AC_CONE_SUMMON                     => [Type::NPC, ['formatTime', 10, true], null, null, null, null, 0],  // entry, duration (0 = perm), dist between rings, dist between summons in a row, length of cone, width of cone (angle)
+        self::ACTION_AC_PLAYER_TALK                     => [null, null, null, null, null, null, 0],  // acore_string.entry, yell? (0/1)
+        self::ACTION_AC_VORTEX_SUMMON                   => [Type::NPC, ['formatTime', 10, true], null, null, null, null, 0],  // entry, duration (0 = perm), spiral scaling, spiral appearance, range max, phi_delta
+        self::ACTION_AC_CU_ENCOUNTER_START              => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_DO_ACTION                       => [null, null, null, null, null, null, 0],  // ActionId, isNegative, instanceTarget
+        self::ACTION_AC_ATTACK_STOP                     => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_SET_GUID                        => [null, null, null, null, null, null, 0],  // invokerGUID (0/1), index
+        self::ACTION_AC_SCRIPTED_SPAWN                  => [null, null, null, null, null, null, 0],  // state, spawnTimerMin, spawnTimerMax, respawnDelay, corpseDelay, dontDespawn
+        self::ACTION_AC_SET_SCALE                       => [null, null, null, null, null, null, 0],  // scale
+        self::ACTION_AC_SUMMON_RADIAL                   => [Type::NPC, ['formatTime', 10, true], null, null, null, null, 0],  // summonEntry, summonDuration, repetitions, startAngle, stepAngle, dist
+        self::ACTION_AC_PLAY_SPELL_VISUAL               => [null, null, null, null, null, null, 0],  // visualId, visualIdImpact
+        self::ACTION_AC_FOLLOW_GROUP                    => [null, null, null, null, null, null, 0],  // followState, followType, dist
+        self::ACTION_AC_SET_ORIENTATION_TARGET          => [null, null, null, null, null, null, 0],  // type, target_type, target_param1, target_param2, target_param3, target_param4
+        self::ACTION_AC_WAYPOINT_START                  => [null, null, null, null, null, null, 0],  // pathId, repeat, pathSource
+        self::ACTION_AC_WAYPOINT_DATA_RANDOM            => [null, null, null, null, null, null, 0],  // pathId1, pathId2, repeat
+        self::ACTION_AC_MOVEMENT_STOP                   => [null, null, null, null, null, null, 0],  // none
+        self::ACTION_AC_MOVEMENT_PAUSE                  => [['formatTime', 10, true], null, null, null, null, null, 0],  // timer
+        self::ACTION_AC_MOVEMENT_RESUME                 => [['formatTime', 10, true], null, null, null, null, null, 0],  // timerOverride
+        self::ACTION_AC_WORLD_SCRIPT                    => [null, null, null, null, null, null, 0],  // eventId, param
+        self::ACTION_AC_DISABLE_REWARD                  => [null, null, null, null, null, null, 0],  // reputation 0/1, loot 0/1
+        self::ACTION_AC_SET_ANIM_TIER                   => [null, null, null, null, null, null, 0],  // animtier
+        self::ACTION_AC_SET_GOSSIP_MENU                 => [null, null, null, null, null, null, 0],  // gossipMenuId
+        self::ACTION_AC_SUMMON_GAMEOBJECT_GROUP         => [null, null, null, null, null, null, 0],  // group
+        self::ACTION_AC_INC_DATA                        => [null, null, null, null, null, null, 0]   // field, increment
     );
 
     private  array $jsGlobals = [];
@@ -694,6 +780,79 @@ class SmartAction
                 break;
             case self::ACTION_SET_MOVEMENT_SPEED:           // 136
                 $this->param[10] = $this->param[1] + $this->param[2] / pow(10, floor(log10($this->param[2] ?: 1.0) + 1));  // i know string concatenation is a thing. don't @ me!
+                break;
+            case self::ACTION_AC_MOVE_TO_POS_TARGET:        // 201 -> any target
+                if ($this->param[1])
+                    $footer = $this->param;
+                break;
+            case self::ACTION_AC_MUSIC:                     // 216 -> any target, zone or area
+                $this->param[10] = $this->param[2] == 0;
+                $this->param[11] = $this->param[2] == 1;
+                $this->param[12] = $this->param[2] > 1;
+
+                if ($this->param[1])
+                    $footer = true;
+                break;
+            case self::ACTION_AC_RANDOM_MUSIC:              // 217 -> any target, zone or area
+                foreach (array_filter(array_slice($this->param, 0, 4)) as $p)
+                    $this->param[10] .= '[sound='.$p.']';
+
+                $this->param[11] = $this->param[5] == 0;
+                $this->param[12] = $this->param[5] == 1;
+                $this->param[13] = $this->param[5] > 1;
+
+                if ($this->param[4])
+                    $footer = true;
+                break;
+            case self::ACTION_AC_PLAYER_TALK:               // 220 -> player targets
+                if ($text = DB::World()->selectCell('SELECT `content_default` FROM acore_string WHERE `entry` = %i', $this->param[0]))
+                {
+                    $this->param[10] = 1;
+                    $this->param[11] = self::escapeForConditional(UIText::format($text, Lang::FMT_MARKUP));
+                }
+                break;
+            case self::ACTION_AC_DO_ACTION:                 // 223 -> any target or instance script
+                $this->param[10] = $this->param[1] ? -$this->param[0] : $this->param[0];
+                break;
+            case self::ACTION_AC_SCRIPTED_SPAWN:            // 226 -> creature targets
+                $this->param[10] = $this->param[0] == 0;
+                $this->param[11] = $this->param[0] == 1;
+                $this->param[12] = $this->param[0] == 2;
+                $this->param[13] = $this->param[0] == 0 && $this->param[5];
+                if ($this->param[0] == 2 && $this->param[2])
+                    $this->param[14] = $this->numRange($this->param[1] * 1000, $this->param[2] * 1000, true);
+                break;
+            case self::ACTION_AC_FOLLOW_GROUP:              // 230 -> creature targets
+                if ($this->param[0])
+                {
+                    $this->param[10] = self::escapeForConditional(Lang::smartAI('followTypes', $this->param[1]) ?? Lang::smartAI('followTypeUNK', [$this->param[1]]));
+                    $this->param[11] = intdiv($this->param[2], 100); // the core divides as integer too
+                }
+                break;
+            case self::ACTION_AC_SET_ORIENTATION_TARGET:    // 231 -> creature targets
+                $this->param[10] = match ($this->param[0])
+                {
+                    1       => self::escapeForConditional(Util::O2Deg($this->smartAI->getTarget()->getWorldPos()[3])[1]),
+                    2       => self::escapeForConditional((new SmartTarget($this->id, SmartTarget::TARGET_SELF, [], [], $this->smartAI))->process()),
+                    3       => self::escapeForConditional((new SmartTarget($this->id, $this->param[1], [$this->param[2], $this->param[3], $this->param[4], $this->param[5]], [], $this->smartAI))->process()),
+                    default => ''
+                };
+                break;
+            case self::ACTION_AC_SET_ANIM_TIER:             // 239 -> any target
+                $this->param[10] = self::escapeForConditional(Lang::smartAI('animTiers', $this->param[0]) ?? Lang::smartAI('animTierUNK', [$this->param[0]]));
+                break;
+            case self::ACTION_AC_SUMMON_GAMEOBJECT_GROUP:   // 241 -> untargeted
+                $goGroup = DB::World()->selectCol('SELECT `entry` AS ARRAY_KEY, COUNT(*) AS "n" FROM gameobject_summon_groups WHERE `summonerId` = %i AND `groupId` = %i GROUP BY `entry`', $this->smartAI->getEntry(), $this->param[0]);
+
+                $buff = [];
+                foreach ($goGroup as $id => $n)
+                {
+                    $this->jsGlobals[Type::OBJECT][$id] = $id;
+                    $buff[] = $n.'x [object='.$id.']';
+                }
+
+                if ($buff)
+                    $this->param[10] = Lang::concat($buff);
                 break;
             case self::ACTION_TALK:                         // 1 -> any target
                 $talkTarget = $this->param[2];

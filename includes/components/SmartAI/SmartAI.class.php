@@ -309,7 +309,7 @@ class SmartAI
 
         $raw = DB::World()->selectAssoc(
            'SELECT   `id`, `link`,
-                     `event_type`,  `event_param1`,  `event_param2`,  `event_param3`,  `event_param4`,  `event_param5`, `event_phase_mask`, `event_chance`, `event_flags`,
+                     `event_type`,  `event_param1`,  `event_param2`,  `event_param3`,  `event_param4`,  `event_param5`,  `event_param6`, `event_phase_mask`, `event_chance`, `event_flags`,
                      `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6`,
                      `target_type`, `target_param1`, `target_param2`, `target_param3`, `target_param4`, `target_x`, `target_y`, `target_z`, `target_o`
             FROM     smart_scripts
@@ -322,7 +322,7 @@ class SmartAI
             $this->rawData[$r['id']] = array(
                 'id'        => $r['id'],
                 'link'      => $r['link'],
-                'event'     => new SmartEvent($r['id'], $r['event_type'], $r['event_phase_mask'], $r['event_chance'], $r['event_flags'], [$r['event_param1'], $r['event_param2'], $r['event_param3'], $r['event_param4'], $r['event_param5']], $this),
+                'event'     => new SmartEvent($r['id'], $r['event_type'], $r['event_phase_mask'], $r['event_chance'], $r['event_flags'], [$r['event_param1'], $r['event_param2'], $r['event_param3'], $r['event_param4'], $r['event_param5'], $r['event_param6']], $this),
                 'action'    => new SmartAction($r['id'], $r['action_type'], [$r['action_param1'], $r['action_param2'], $r['action_param3'], $r['action_param4'], $r['action_param5'], $r['action_param6']], $this),
                 'target'    => new SmartTarget($r['id'], $r['target_type'], [$r['target_param1'], $r['target_param2'], $r['target_param3'], $r['target_param4']], [$r['target_x'], $r['target_y'], $r['target_z'], $r['target_o']], $this),
                 'condition' => (new Conditions())->getBySource(Conditions::SRC_SMART_EVENT, $r['id'] + 1, $entry, $srcType)
@@ -342,7 +342,10 @@ class SmartAI
 
         $lookup = array(
             SmartAction::ACTION_SUMMON_CREATURE         => [1 => $npcId],
-            SmartAction::ACTION_MOUNT_TO_ENTRY_OR_MODEL => [1 => $npcId]
+            SmartAction::ACTION_MOUNT_TO_ENTRY_OR_MODEL => [1 => $npcId],
+            SmartAction::ACTION_AC_CONE_SUMMON          => [1 => $npcId],
+            SmartAction::ACTION_AC_VORTEX_SUMMON        => [1 => $npcId],
+            SmartAction::ACTION_AC_SUMMON_RADIAL        => [1 => $npcId]
         );
 
         if ($npcGuids = DB::Aowow()->selectCol('SELECT `guid` FROM ::creature_spawns WHERE `typeId` = %i', $npcId))
@@ -385,11 +388,12 @@ class SmartAI
             return [];
 
         $lookup = array(
-            SmartAction::ACTION_CAST         => [1 => $spellId],
-            SmartAction::ACTION_ADD_AURA     => [1 => $spellId],
-            SmartAction::ACTION_SELF_CAST    => [1 => $spellId],
-            SmartAction::ACTION_CROSS_CAST   => [1 => $spellId],
-            SmartAction::ACTION_INVOKER_CAST => [1 => $spellId]
+            SmartAction::ACTION_CAST           => [1 => $spellId],
+            SmartAction::ACTION_ADD_AURA       => [1 => $spellId],
+            SmartAction::ACTION_SELF_CAST      => [1 => $spellId],
+            SmartAction::ACTION_CROSS_CAST     => [1 => $spellId],
+            SmartAction::ACTION_INVOKER_CAST   => [1 => $spellId],
+            SmartAction::ACTION_AC_CUSTOM_CAST => [1 => $spellId]
         );
 
         return self::getActionOwner($lookup, $typeFilter);
@@ -532,7 +536,10 @@ class SmartAI
         $lookup = array(
             SmartAction::ACTION_SUMMON_CREATURE         => [1],
             SmartAction::ACTION_MOUNT_TO_ENTRY_OR_MODEL => [1],
-            SmartAction::ACTION_SPAWN_SPAWNGROUP        => [1]
+            SmartAction::ACTION_SPAWN_SPAWNGROUP        => [1],
+            SmartAction::ACTION_AC_CONE_SUMMON          => [1],
+            SmartAction::ACTION_AC_VORTEX_SUMMON        => [1],
+            SmartAction::ACTION_AC_SUMMON_RADIAL        => [1]
         );
 
         $moreInfo = [];
@@ -583,10 +590,11 @@ class SmartAI
     {
         // action => paramIdx with spellIds
         $lookup = array(
-            SmartAction::ACTION_CAST         => [1],
-            SmartAction::ACTION_ADD_AURA     => [1],
-            SmartAction::ACTION_INVOKER_CAST => [1],
-            SmartAction::ACTION_CROSS_CAST   => [1]
+            SmartAction::ACTION_CAST           => [1],
+            SmartAction::ACTION_ADD_AURA       => [1],
+            SmartAction::ACTION_INVOKER_CAST   => [1],
+            SmartAction::ACTION_CROSS_CAST     => [1],
+            SmartAction::ACTION_AC_CUSTOM_CAST => [1]
         );
 
         return self::getOwnerAction($srcType, $entry, $lookup);
