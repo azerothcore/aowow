@@ -59,7 +59,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                                           ""                                                                                               -- miscInfo: <none>
                       )))))                                                                                                                AS "miscInfo",
                       NULLIF(IF(`ScriptName` <> "", `ScriptName`, `AIName`), ""),
-                      `StringId`
+                      NULL AS `StringId`                    -- AC: no StringId
             FROM      gameobject_template go
             LEFT JOIN gameobject_template_addon  goa  ON go.`entry` =  goa.`entry`
             LEFT JOIN gameobject_template_locale gtl2 ON go.`entry` = gtl2.`entry` AND gtl2.`locale` = "frFR"

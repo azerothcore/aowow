@@ -60,7 +60,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       RewardXPDifficulty,                             -- QuestXP.dbc x level
                       0 AS "RewardXP",
                       RewardMoney,
-                      0 AS RewardBonusMoney,
+                      0 AS RewardBonusMoney,                          -- AC: no RewardBonusMoney
                       RewardDisplaySpell,                 RewardSpell,
                       CAST(RewardHonor + (%f * RewardKillHonor) AS UNSIGNED),
                       IFNULL(qa.RewardMailTemplateId, 0), IFNULL(qa.RewardMailDelay, 0),

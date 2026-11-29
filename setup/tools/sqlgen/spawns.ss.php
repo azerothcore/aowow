@@ -273,7 +273,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         CLI::write(' * (1/4) base creature spawns', CLI::LOG_BLANK, true, true);
 
         $base = DB::World()->selectAssoc(
-           'SELECT    c.`guid`, c.`id` AS "typeId", 0 AS "flags", c.`zoneId` AS "areaId", c.`map` AS "mapId", c.`position_x` AS "mapX", c.`position_y` AS "mapY", c.`spawntimesecs` AS "respawn", c.`spawnMask`, c.`phaseMask`, IFNULL(ca.`path_id`, IFNULL(cta.`path_id`, 0)) AS "pathId", NULLIF(`ScriptName`, "") AS "ScriptName", NULLIF(`StringId`, "") AS "StringId"
+           'SELECT    c.`guid`, c.`id` AS "typeId", 0 AS "flags", c.`zoneId` AS "areaId", c.`map` AS "mapId", c.`position_x` AS "mapX", c.`position_y` AS "mapY", c.`spawntimesecs` AS "respawn", c.`spawnMask`, c.`phaseMask`, IFNULL(ca.`path_id`, IFNULL(cta.`path_id`, 0)) AS "pathId", NULLIF(`ScriptName`, "") AS "ScriptName", NULL AS "StringId"
             FROM      creature c
             LEFT JOIN creature_addon ca           ON ca.guid   = c.guid
             LEFT JOIN creature_template_addon cta ON cta.entry = c.id'
@@ -347,7 +347,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         CLI::write(' * (1/4) base gameobject spawns', CLI::LOG_BLANK, true, true);
 
         $base = DB::World()->selectAssoc(
-           'SELECT `guid`, `id` AS "typeId", 0 AS "flags", `zoneId` AS "areaId", `map` AS "mapId", `position_x` AS "mapX", `position_y` AS "mapY", `spawntimesecs` AS "respawn", `spawnMask`, `phaseMask`, 0 AS "pathId", NULLIF(`ScriptName`, "") AS "ScriptName", NULLIF(`StringId`, "") AS "StringId"
+           'SELECT `guid`, `id` AS "typeId", 0 AS "flags", `zoneId` AS "areaId", `map` AS "mapId", `position_x` AS "mapX", `position_y` AS "mapY", `spawntimesecs` AS "respawn", `spawnMask`, `phaseMask`, 0 AS "pathId", NULLIF(`ScriptName`, "") AS "ScriptName", NULL AS "StringId"
             FROM   gameobject'
         );
 

@@ -73,7 +73,7 @@ CLISetup::registerSetup("sql", new class extends SetupScript
                       IFNULL(ci.SchoolMask, 0),
                       flags_extra,
                       NULLIF(IF(ScriptName <> "", ScriptName, AIName), ""),
-                      StringId
+                      NULL AS StringId                      -- AC: no StringId
             FROM      creature_template ct
             JOIN      creature_classlevelstats min ON ct.unit_class = min.class AND ct.minlevel = min.level
             JOIN      creature_classlevelstats max ON ct.unit_class = max.class AND ct.maxlevel = max.level
