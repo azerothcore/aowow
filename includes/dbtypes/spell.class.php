@@ -34,6 +34,31 @@ class SpellList extends DBTypeList
 
     public const array POWER_DISPLAY_MOD = [1, 10, 1, 1, 1000, 1, 10]; // client magic numbers
 
+    // AzerothCore numbers spell_custom_attr.attributes differently from the SPELL_ATTR0_CU_* defines (TrinityCore)
+    // AC bit => TC bit, for the bits both have; AC-only bits (NO_PVP_FLAG, IGNORE_BINARY, IGNORE_EVADE, ...) are not listed
+    public const array AC_CUSTOM_ATTR = array(
+        0x00000001 => SPELL_ATTR0_CU_ENCHANT_PROC,          0x00000002 => SPELL_ATTR0_CU_CONE_BACK,
+        0x00000004 => SPELL_ATTR0_CU_CONE_LINE,             0x00000008 => SPELL_ATTR0_CU_SHARE_DAMAGE,
+        0x00000010 => SPELL_ATTR0_CU_NO_INITIAL_THREAT,     0x00000020 => SPELL_ATTR0_CU_AURA_CC,
+        0x00000040 => SPELL_ATTR0_CU_DONT_BREAK_STEALTH,    0x00000100 => SPELL_ATTR0_CU_DIRECT_DAMAGE,
+        0x00000400 => SPELL_ATTR0_CU_PICKPOCKET,            0x00001000 => SPELL_ATTR0_CU_NEGATIVE_EFF0,
+        0x00002000 => SPELL_ATTR0_CU_NEGATIVE_EFF1,         0x00004000 => SPELL_ATTR0_CU_NEGATIVE_EFF2,
+        0x00008000 => SPELL_ATTR0_CU_IGNORE_ARMOR,          0x00010000 => SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER,
+        0x00020000 => SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET, 0x00040000 => SPELL_ATTR0_CU_ALLOW_INFLIGHT_TARGET,
+        0x00080000 => SPELL_ATTR0_CU_NEEDS_AMMO_DATA,       0x00100000 => SPELL_ATTR0_CU_BINARY_SPELL,
+        0x00800000 => SPELL_ATTR0_CU_SCHOOLMASK_NORMAL_WITH_MAGIC, 0x01000000 => SPELL_ATTR0_CU_AURA_CANNOT_BE_SAVED
+    );
+
+    public static function customAttrFromAC(int $acAttributes) : int
+    {
+        $result = 0;
+        foreach (self::AC_CUSTOM_ATTR as $acBit => $tcBit)
+            if ($acAttributes & $acBit)
+                $result |= $tcBit;
+
+        return $result;
+    }
+
     public const array MOD_AURAS                = array(
         SPELL_AURA_ADD_FLAT_MODIFIER,      SPELL_AURA_ADD_PCT_MODIFIER,                 SPELL_AURA_NO_REAGENT_USE,
         SPELL_AURA_ABILITY_PERIODIC_CRIT,  SPELL_AURA_MOD_TARGET_ABILITY_ABSORB_SCHOOL, SPELL_AURA_ABILITY_IGNORE_AURASTATE,
@@ -3128,7 +3153,10 @@ class SpellListFilter extends Filter
         if (!User::isInGroup(U_GROUP_EMPLOYEE) || $crs < 1 || $crs > 32)
             return null;
 
-        if (!($ids = DB::World()->selectCol('SELECT `spell_id` FROM spell_custom_attr WHERE `attributes` & %i', (1 << ($crs - 1)))))
+        if (!($acBit = array_search(1 << ($crs - 1), SpellList::AC_CUSTOM_ATTR)))
+            return [0];
+
+        if (!($ids = DB::World()->selectCol('SELECT `spell_id` FROM spell_custom_attr WHERE `attributes` & %i', $acBit)))
             return [0];
 
         return ['s.id', $ids];

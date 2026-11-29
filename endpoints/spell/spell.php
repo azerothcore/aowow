@@ -2492,7 +2492,7 @@ class SpellBaseResponse extends TemplateResponse implements ICache
             }
         }
 
-        if ($customAttr = DB::World()->selectCell('SELECT `attributes` FROM spell_custom_attr WHERE `spell_id` = %i', $this->typeId))
+        if ($customAttr = SpellList::customAttrFromAC((int)DB::World()->selectCell('SELECT `attributes` FROM spell_custom_attr WHERE `spell_id` = %i', $this->typeId)))
         {
             if ($list)
                 $list[] = null;                             // add <hr> between lists
