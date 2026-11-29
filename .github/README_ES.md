@@ -121,6 +121,20 @@ Esto debería guiarlo con una participación mínima requerida por su parte, per
 
 Cuando haya creado su cuenta de administrador, habrá terminado.
 
+#### 7. Opcional: visor de modelos 3D
+
+Las páginas de PNJ, entidades y objetos pueden mostrar su modelo en 3D debajo de Notas rápidas, dibujado en el navegador con WebGL a partir de archivos convertidos desde los datos de su propio cliente. Los visitantes pueden ocultarlo, y "Ver en 3D" abre una vista más grande. Está desactivado por defecto y no hace peticiones a otros sitios.
+
+1. Extraiga también estos directorios de los archivos del cliente en `setup/mpqdata/` (o `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` y `Textures/BakedNpcTextures/`.
+2. Ejecute `php aowow --build=modelviewer`. Convierte los modelos a `static/modelviewer/models/` y sus texturas a `static/modelviewer/textures2/` y tarda un rato, durante el cual el sitio está en modo de mantenimiento. Añada `--force` para convertirlos de nuevo.
+3. Ponga `modelviewer_3d` a `1` con `php aowow --siteconfig`.
+
+Las páginas que ya están en caché mantienen su estado anterior hasta que la caché caduca, así que vacíe `cache/template/` (o memcached) después de cambiar `modelviewer_3d` o de volver a ejecutar la conversión.
+
+Para servir los archivos de modelos desde otro servidor que usted controle, copie allí ambos directorios y ponga en `modelviewer_url` su URL base (el directorio que contiene `models/` y `textures2/`). Ese servidor debe permitir peticiones de origen cruzado desde su sitio AoWoW (cabecera CORS `Access-Control-Allow-Origin`). Si `modelviewer_url` está vacío, los archivos se sirven desde `static/modelviewer/`.
+
+Los modelos se muestran en su pose de reposo, sin animaciones. Los PNJ humanoides se muestran sin su equipo, y las entidades que son WMO (edificios grandes, barcos) no tienen vista 3D. Las armas, escudos, cascos y hombreras se muestran solos (los cascos usan el modelo de humano varón). El resto de la armadura se muestra puesta en un personaje, con un selector de raza y sexo que empieza con un humano varón.
+
 ## Solución de problemas
 
 **P: La página aparece blanca, sin ningún estilo.**

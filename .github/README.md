@@ -141,8 +141,10 @@ To let players log in with their AzerothCore game account, configure the auth da
 NPC, object and item pages can show their model in 3D below Quick Facts, rendered in the browser with WebGL from files converted out of your own client data. Visitors can hide it, and "View in 3D" opens a larger view. It is disabled by default and makes no requests to other sites.
 
 1. Also extract these directories from the client archives into `setup/mpqdata/` (or `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` and `Textures/BakedNpcTextures/`.
-2. Run `php aowow --build=modelviewer`. It converts the models to `static/modelviewer/models/` and their textures to `static/modelviewer/textures2/` and takes a while. Add `--force` to convert again.
+2. Run `php aowow --build=modelviewer`. It converts the models to `static/modelviewer/models/` and their textures to `static/modelviewer/textures2/` and takes a while, during which the site is in maintenance mode. Add `--force` to convert again.
 3. Set `modelviewer_3d` to `1` via `php aowow --siteconfig`.
+
+Pages that are already cached keep their old state until the cache expires, so empty `cache/template/` (or flush memcached) after changing `modelviewer_3d` or running the conversion again.
 
 To serve the model files from another host you control, copy both directories there and set `modelviewer_url` to their base URL (the directory that contains `models/` and `textures2/`). That host must allow cross-origin requests from your AoWoW site (CORS header `Access-Control-Allow-Origin`). When `modelviewer_url` is empty, the files are served from `static/modelviewer/`.
 

@@ -44,13 +44,23 @@
         RG_FACE_LOWER  = [0, 192, 128, 64],
         FOV            = Math.PI / 4;
 
-    var STR = {
-        hide:    'Hide 3D model',
-        show:    'Show 3D model',
-        help:    'Drag to rotate, scroll to zoom',
-        noModel: 'No 3D model available.',
-        noWebGL: 'WebGL is not available in this browser.'
+    // kept here instead of locale_*.js so the shared upstream locale files stay untouched
+    var STRINGS = {
+        enus: { hide: 'Hide 3D model',          show: 'Show 3D model',          help: 'Drag to rotate, scroll to zoom',                    noModel: 'No 3D model available.',            noWebGL: 'WebGL is not available in this browser.' },
+        dede: { hide: '3D-Modell ausblenden',   show: '3D-Modell anzeigen',     help: 'Zum Drehen ziehen, zum Zoomen scrollen',            noModel: 'Kein 3D-Modell verfügbar.',         noWebGL: 'WebGL ist in diesem Browser nicht verfügbar.' },
+        frfr: { hide: 'Masquer le modèle 3D',   show: 'Afficher le modèle 3D',  help: 'Faites glisser pour pivoter, défilez pour zoomer', noModel: 'Aucun modèle 3D disponible.',       noWebGL: "WebGL n'est pas disponible dans ce navigateur." },
+        eses: { hide: 'Ocultar modelo 3D',      show: 'Mostrar modelo 3D',      help: 'Arrastra para girar, desplaza para hacer zoom',     noModel: 'No hay modelo 3D disponible.',      noWebGL: 'WebGL no está disponible en este navegador.' },
+        ruru: { hide: 'Скрыть 3D-модель',       show: 'Показать 3D-модель',     help: 'Перетащите, чтобы вращать, прокрутите, чтобы изменить масштаб', noModel: '3D-модель недоступна.',            noWebGL: 'WebGL недоступен в этом браузере.' },
+        zhcn: { hide: '隐藏3D模型',              show: '显示3D模型',              help: '拖动旋转，滚动缩放',                                  noModel: '没有可用的3D模型。',                 noWebGL: '此浏览器不支持WebGL。' }
     };
+
+    function str(key)
+    {
+        var loc = STRINGS.enus;
+        try { loc = STRINGS[Locale.getName()] || loc; } catch (e) { }
+
+        return loc[key];
+    }
 
     var VS = [
         'attribute vec3 aPos;',
@@ -560,7 +570,7 @@
 
             if (!ok)
             {
-                opts.message(STR.noWebGL);
+                opts.message(str('noWebGL'));
                 return Promise.resolve(false);
             }
 
@@ -575,13 +585,13 @@
                 opts.message();
                 build(data[0], data[1], kind == 'item');
                 if (!model)
-                    opts.message(STR.noModel);
+                    opts.message(str('noModel'));
 
                 return !!model;
             }).catch(function ()
             {
                 if (id == loadId)
-                    opts.message(STR.noModel);
+                    opts.message(str('noModel'));
                 return false;
             });
         };
@@ -630,7 +640,7 @@
 
             if (!ok)
             {
-                opts.message(STR.noWebGL);
+                opts.message(str('noWebGL'));
                 return Promise.resolve(false);
             }
 
@@ -680,12 +690,12 @@
                 if (id != loadId)
                     return false;
 
-                opts.message(model ? null : STR.noModel);
+                opts.message(model ? null : str('noModel'));
                 return !!model;
             }).catch(function ()
             {
                 if (id == loadId)
-                    opts.message(STR.noModel);
+                    opts.message(str('noModel'));
                 return false;
             });
         };
@@ -736,7 +746,7 @@
         var hidden  = storageGet(),
             started = false,
             viewer  = null,
-            toggle  = RedButton.create(hidden ? STR.show : STR.hide, true, function ()
+            toggle  = RedButton.create(hidden ? str('show') : str('hide'), true, function ()
             {
                 hidden = !hidden;
                 storageSet(hidden);
@@ -789,7 +799,7 @@
 
         function apply()
         {
-            RedButton.setText(toggle, hidden ? STR.show : STR.hide);
+            RedButton.setText(toggle, hidden ? str('show') : str('hide'));
             box.toggle(!hidden);
             if (!hidden)
                 start();
@@ -836,7 +846,7 @@
 
             var close = $('<a/>', { 'class': 'modelviewer-close', href: 'javascript:;', click: Lightbox.hide }).append($('<span/>'));
             dest.append($('<div/>', { css: { 'float': 'right' } }).append(close));
-            dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append($('<small/>', { text: STR.help })));
+            dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append($('<small/>', { text: str('help') })));
             dest.append($('<div/>', { 'class': 'clear' }));
 
             lbViewer = new Viewer(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });

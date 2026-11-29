@@ -91,7 +91,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         {
             if (!($dbc[$name] = $this->readDBC($name)))
             {
-                CLI::write('[modelviewer] '.$name.'.dbc not found in '.CLISetup::$srcDir, CLI::LOG_ERROR);
+                CLI::write('[modelviewer] '.$name.'.dbc not found in '.CLISetup::$srcDir.' or not a valid WDBC file', CLI::LOG_ERROR);
                 return false;
             }
         }
@@ -296,6 +296,18 @@ CLISetup::registerSetup("build", new class extends SetupScript
     /** @return array<int, array> rows keyed by first column; string columns resolved where they look like string offsets of the named DBC */
     private function readDBC(string $name) : ?array
     {
+        // per DBC: columns the conversion reads (3.3.5a layout)
+        $minCols = array(
+            'CreatureDisplayInfo'       => 9,
+            'CreatureDisplayInfoExtra'  => 21,
+            'CreatureModelData'         => 3,
+            'GameObjectDisplayInfo'     => 2,
+            'ItemDisplayInfo'           => 23,
+            'CharSections'              => 10,
+            'CharHairGeosets'           => 5,
+            'CharacterFacialHairStyles' => 6
+        );
+
         // per DBC: indizes of string columns
         $strCols = array(
             'CreatureDisplayInfo'       => [6, 7, 8],
@@ -323,12 +335,15 @@ CLISetup::registerSetup("build", new class extends SetupScript
             }
         }
 
-        if (!$path || !($data = file_get_contents($path)) || substr($data, 0, 4) != 'WDBC')
+        if (!$path || !($data = file_get_contents($path)) || strlen($data) < 20 || substr($data, 0, 4) != 'WDBC')
             return null;
 
         [, $nRows, $nCols, $recSize] = unpack('V3', $data, 4);
         $strOffset = 20 + $nRows * $recSize;
         $rows      = [];
+
+        if ($nCols < $minCols[$name] || $recSize < $nCols * 4 || $strOffset > strlen($data))
+            return null;
 
         for ($i = 0; $i < $nRows; $i++)
         {
@@ -336,7 +351,8 @@ CLISetup::registerSetup("build", new class extends SetupScript
             foreach ($strCols[$name] as $c)
             {
                 $start   = $strOffset + $row[$c];
-                $row[$c] = substr($data, $start, strpos($data, "\0", $start) - $start);
+                $end     = $start < strlen($data) ? strpos($data, "\0", $start) : false;
+                $row[$c] = $end === false ? '' : substr($data, $start, $end - $start);
             }
             foreach ($floatCols[$name] ?? [] as $c)
                 $row[$c] = unpack('g', pack('V', $row[$c]))[1];
@@ -398,7 +414,33 @@ CLISetup::registerSetup("build", new class extends SetupScript
         if (substr($m2, 0, 4) != 'MD20' || substr($skin, 0, 4) != 'SKIN')
             return null;
 
-        $arr = fn(string $d, int $o) : array => array_values(unpack('V2', $d, $o));
+        try
+        {
+            $json = $this->parseMesh($m2, $skin);
+        }
+        catch (\UnexpectedValueException $e)
+        {
+            CLI::write('[modelviewer] '.$m2File.': '.$e->getMessage(), CLI::LOG_WARN);
+            return null;
+        }
+
+        if (!$json)
+            return null;
+
+        if (!$this->writeJson($out, $json))
+            return null;
+
+        $this->meshDone[$key] = true;
+        return $key;
+    }
+
+    /**
+     * @return ?array mesh data for the JSON file, null when the model has no usable geometry
+     * @throws \UnexpectedValueException when a count or offset points outside the file
+     */
+    private function parseMesh(string $m2, string $skin) : ?array
+    {
+        $arr = fn(string $d, int $o) : array => array_values(self::unpackAt('V2', $d, $o, 8));
 
         // M2 header (WotLK, version 264)
         [$nVerts, $oVerts] = $arr($m2, 0x3C);
@@ -406,12 +448,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
         [$nMat,   $oMat]   = $arr($m2, 0x70);
         [$nTexLU, $oTexLU] = $arr($m2, 0x80);
 
-        $texLookup = $nTexLU ? array_values(unpack('v'.$nTexLU, $m2, $oTexLU)) : [];
+        $texLookup = $nTexLU ? array_values(self::unpackAt('v'.$nTexLU, $m2, $oTexLU, 2 * $nTexLU)) : [];
 
         $textures = [];
         for ($i = 0; $i < $nTex; $i++)
         {
-            ['type' => $type, 'len' => $len, 'ofs' => $ofs] = unpack('Vtype/Vflags/Vlen/Vofs', $m2, $oTex + $i * 16);
+            ['type' => $type, 'len' => $len, 'ofs' => $ofs] = self::unpackAt('Vtype/Vflags/Vlen/Vofs', $m2, $oTex + $i * 16, 16);
             $file = null;
             if ($type == self::TEX_HARDCODED && $len > 1)
                 $file = $this->convertTexture(rtrim(substr($m2, $ofs, $len), "\0"));
@@ -421,7 +463,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
         $materials = [];
         for ($i = 0; $i < $nMat; $i++)
-            $materials[] = array_values(unpack('v2', $m2, $oMat + $i * 4));
+            $materials[] = array_values(self::unpackAt('v2', $m2, $oMat + $i * 4, 4));
 
         // skin profile
         [$nSV,  $oSV]  = $arr($skin, 0x04);
@@ -435,13 +477,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $pos = $nrm = $uv = [];
         $min = [INF, INF, INF];
         $max = [-INF, -INF, -INF];
-        foreach (unpack('v'.$nSV, $skin, $oSV) as $vIdx)
+        foreach (self::unpackAt('v'.$nSV, $skin, $oSV, 2 * $nSV) as $vIdx)
         {
             if ($vIdx >= $nVerts)
                 return null;
 
             // pos float[3], boneWeights uint8[4], boneIndices uint8[4], normal float[3], texCoords float[2][2]
-            $v = array_values(unpack('g3p/x8/g3n/g2t', $m2, $oVerts + $vIdx * 48));
+            $v = array_values(self::unpackAt('g3p/x8/g3n/g2t', $m2, $oVerts + $vIdx * 48, 48));
             for ($j = 0; $j < 3; $j++)
             {
                 $pos[] = round($v[$j], 4);
@@ -455,12 +497,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
         $submeshes = [];
         for ($i = 0; $i < $nSub; $i++)
-            $submeshes[] = unpack('vid/vlevel/vvStart/vvCount/viStart/viCount', $skin, $oSub + $i * 48);
+            $submeshes[] = self::unpackAt('vid/vlevel/vvStart/vvCount/viStart/viCount', $skin, $oSub + $i * 48, 48);
 
         $batches = [];
         for ($i = 0; $i < $nBat; $i++)
         {
-            $b = unpack('Cflags/cprio/vshader/vsub/vgeoIdx/vcolor/vmat/vlayer/vtexCount/vtexCombo', $skin, $oBat + $i * 24);
+            $b = self::unpackAt('Cflags/cprio/vshader/vsub/vgeoIdx/vcolor/vmat/vlayer/vtexCount/vtexCombo', $skin, $oBat + $i * 24, 24);
             if (!($sm = $submeshes[$b['sub']] ?? null))
                 continue;
 
@@ -477,21 +519,23 @@ CLISetup::registerSetup("build", new class extends SetupScript
             );
         }
 
-        $json = array(
+        return array(
             'v'   => $pos,
             'n'   => $nrm,
             'uv'  => $uv,
-            'i'   => array_values(unpack('v'.$nIdx, $skin, $oIdx)),
+            'i'   => array_values(self::unpackAt('v'.$nIdx, $skin, $oIdx, 2 * $nIdx)),
             'b'   => $batches,
             'tex' => $textures,
             'box' => [array_map(fn($x) => round($x, 3), $min), array_map(fn($x) => round($x, 3), $max)]
         );
+    }
 
-        if (!$this->writeJson($out, $json))
-            return null;
+    private static function unpackAt(string $format, string $data, int $offset, int $size) : array
+    {
+        if ($offset < 0 || $offset + $size > strlen($data))
+            throw new \UnexpectedValueException('truncated or unsupported file, '.$size.' bytes at offset '.$offset.' exceed its size of '.strlen($data));
 
-        $this->meshDone[$key] = true;
-        return $key;
+        return unpack($format, $data, $offset);
     }
 
     /** @return ?string texture key (lowercase texture path without extension) */
@@ -533,7 +577,14 @@ CLISetup::registerSetup("build", new class extends SetupScript
         if (!Util::writeDir(dirname($file)))
             return false;
 
-        return file_put_contents($file, json_encode($data, JSON_UNESCAPED_SLASHES)) !== false;
+        // json_encode fails on NAN/INF from malformed vertex data; writing its false would leave an empty file that later runs skip
+        if (($json = json_encode($data, JSON_UNESCAPED_SLASHES)) === false)
+        {
+            CLI::write('[modelviewer] '.$file.' not written: '.json_last_error_msg(), CLI::LOG_WARN);
+            return false;
+        }
+
+        return file_put_contents($file, $json) !== false;
     }
 });
 
