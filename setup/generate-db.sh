@@ -29,6 +29,11 @@ sql() { mysql -u "$DB_USER" -p"$DB_PASS" -h "$DB_HOST" -P "$DB_PORT" "$@"; }
 
 composer install --no-dev --no-interaction --no-progress
 
+if [ -f config/config.php ] && [ "${OVERWRITE_CONFIG:-0}" != "1" ]; then
+    echo "config/config.php exists; this script replaces it and rebuilds $AOWOW_DB. Set OVERWRITE_CONFIG=1 to go on." >&2
+    exit 1
+fi
+
 mkdir -p config
 cat > config/config.php <<EOF
 <?php
