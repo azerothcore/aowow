@@ -526,11 +526,16 @@ CLISetup::registerSetup("build", new class extends SetupScript
             );
         }
 
+        // triangle indices point into the skin's vertex list, not the M2's
+        $indices = array_values(self::unpackAt('v'.$nIdx, $skin, $oIdx, 2 * $nIdx));
+        if (max($indices) >= $nSV)
+            return null;
+
         return array(
             'v'   => $pos,
             'n'   => $nrm,
             'uv'  => $uv,
-            'i'   => array_values(self::unpackAt('v'.$nIdx, $skin, $oIdx, 2 * $nIdx)),
+            'i'   => $indices,
             'b'   => $batches,
             'tex' => $textures,
             'box' => [array_map(fn($x) => round($x, 3), $min), array_map(fn($x) => round($x, 3), $max)]
@@ -572,8 +577,11 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
 
         imagesavealpha($im, true);
-        if (!Util::writeDir(dirname($out)) || !imagepng($im, $out.'.tmp', 6) || !rename($out.'.tmp', $out))
+        // imagepng() can return true even when libgd failed to encode, so check the result before installing it
+        $tmp = $out.'.'.getmypid().'.tmp';
+        if (!Util::writeDir(dirname($out)) || !imagepng($im, $tmp, 6) || (@getimagesize($tmp)[2] ?? 0) !== IMAGETYPE_PNG || !rename($tmp, $out))
         {
+            @unlink($tmp);
             $this->nWriteErr++;
             return null;
         }
@@ -597,9 +605,12 @@ CLISetup::registerSetup("build", new class extends SetupScript
             return false;
         }
 
-        // written aside and renamed, so an interrupted run can't leave a truncated file that later runs skip
-        if (file_put_contents($file.'.tmp', $json) === false || !rename($file.'.tmp', $file))
+        // written aside and renamed, so an interrupted run can't leave a truncated file that later runs skip;
+        // the pid keeps concurrent builds from sharing the temp file
+        $tmp = $file.'.'.getmypid().'.tmp';
+        if (file_put_contents($tmp, $json) === false || !rename($tmp, $file))
         {
+            @unlink($tmp);
             $this->nWriteErr++;
             return false;
         }
