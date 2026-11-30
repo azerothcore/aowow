@@ -1,7 +1,7 @@
 /*
  * External source for modelviewer3d.js (config MODELVIEWER_SOURCE = 1), loaded before it.
  * Draws the models with Wowhead's ZamModelViewer, loading the script from g_modelViewer3dExternal.scriptUrl and the
- * meta/*.json, mo3/*.mo3 and texture files from the content path g_modelViewer3dExternal.dataUrl, the same way Keira3 does.
+ * meta/*.json, mo3/*.mo3 and texture files from the content path g_modelViewer3dExternal.dataUrl.
  * window.ModelViewer3DExternal has the interface of the Viewer in modelviewer3d.js: load(), loadItem() and free().
  */
 
@@ -25,7 +25,7 @@
         WORN_SLOTS     = [4, 5, 6, 7, 8, 9, 10, 16, 19, 20],
         // inventory types whose meta file the viewer reads from meta/armor/<slot>/ instead of meta/item/
         ARMOR_META     = [1, 3, 4, 5, 6, 7, 8, 9, 10, 16, 19, 20],
-        // customization options sent to the viewer, each set to its first choice (Keira3's CHARACTER_PART)
+        // customization options sent to the viewer, each set to its first choice
         CHAR_OPTIONS   = ['Face', 'Skin Color', 'Hair Style', 'Hair Color', 'Facial Hair', 'Mustache', 'Beard', 'Sideburns', 'Face Shape', 'Eyebrow',
                           'Jaw Features', 'Face Features', 'Skin Type', 'Ears', 'Horns', 'Blindfold', 'Tattoo', 'Eye Color', 'Tattoo Color', 'Armbands',
                           'Jewelry Color', 'Bracelets', 'Necklace', 'Earring'],
@@ -195,7 +195,7 @@
             if (!type && !onChar)
                 return Promise.resolve(noModel(id));
 
-            // like Keira3: the 3.3.5 displayId if the host has it, else the item's retail displayId
+            // the 3.3.5 displayId if the host has it, else the item's retail displayId
             return loadScript().then(function () { return exists(meta(displayId)); }).then(function (ok)
             {
                 if (ok || !retail || retail == displayId)

@@ -8,8 +8,9 @@ if (!defined('AOWOW_REVISION'))
 
 /*
  * External source for the 3D viewer (MODELVIEWER_SOURCE = 1): Wowhead's ZamModelViewer, loaded from
- * MODELVIEWER_EXT_SCRIPT_URL, reading meta/*.json, mo3/*.mo3 and textures from MODELVIEWER_EXT_DATA_URL,
- * the same way Keira3 does. static/js/modelviewer3d-external.js plugs it into the viewer UI of modelviewer3d.js.
+ * MODELVIEWER_EXT_SCRIPT_URL, reading meta/*.json, mo3/*.mo3 and textures from MODELVIEWER_EXT_DATA_URL.
+ * Both URLs are empty by default; until they are set the local source is used.
+ * static/js/modelviewer3d-external.js plugs it into the viewer UI of modelviewer3d.js.
  */
 class ModelViewer3DExternal
 {
@@ -22,7 +23,7 @@ class ModelViewer3DExternal
 
     public static function enabled() : bool
     {
-        return Cfg::get('MODELVIEWER_SOURCE') == self::SOURCE;
+        return Cfg::get('MODELVIEWER_SOURCE') == self::SOURCE && Cfg::get('MODELVIEWER_EXT_SCRIPT_URL') && Cfg::get('MODELVIEWER_EXT_DATA_URL');
     }
 
     /**

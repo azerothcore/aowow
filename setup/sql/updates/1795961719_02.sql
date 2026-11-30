@@ -1,4 +1,4 @@
--- retail ItemDisplayInfo ids of 3.3.5 items (ItemModifiedAppearance + ItemAppearance), as used by Keira3.
+-- retail ItemDisplayInfo ids of 3.3.5 items (ItemModifiedAppearance + ItemAppearance).
 -- The external 3D viewer falls back to them when its data host has no model for the 3.3.5 displayId.
 DROP TABLE IF EXISTS `aowow_items_retail_display`;
 CREATE TABLE `aowow_items_retail_display` (
