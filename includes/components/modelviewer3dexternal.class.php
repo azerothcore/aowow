@@ -50,7 +50,7 @@ class ModelViewer3DExternal
      */
     public static function scripts() : array
     {
-        $cfg = ['scriptUrl' => Cfg::get('MODELVIEWER_EXT_SCRIPT_URL'), 'dataUrl' => Cfg::get('MODELVIEWER_EXT_DATA_URL')];
+        $cfg = ['scriptUrl' => Cfg::get('MODELVIEWER_EXT_SCRIPT_URL'), 'dataUrl' => rtrim(Cfg::get('MODELVIEWER_EXT_DATA_URL'), '/').'/'];
 
         return array(
             [SC_JS_STRING, 'var g_modelViewer3dExternal = '.Util::toJSON($cfg).';'],
