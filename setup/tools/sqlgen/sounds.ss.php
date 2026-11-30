@@ -30,9 +30,6 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         'material', 'itemgroupsounds', 'itemdisplayinfo', 'weaponimpactsounds', 'itemsubclass', 'weaponswingsounds2' /*, 'sheathesoundlookups' data is redundant with material..? */
     );
 
-    // links sounds to ::items, so it has to run after the items script rebuilt that table
-    protected array $setupAfter = [['items'], []];
-
     public function generate() : bool
     {
         /*
@@ -337,17 +334,6 @@ CLISetup::registerSetup("sql", new class extends SetupScript
         /***************/
 
         CLI::write('[sound] - linking to items');
-
-        DB::Aowow()->qry(
-           'UPDATE    ::items i
-            LEFT JOIN dbc_itemdisplayinfo idi ON idi.`id` = i.`displayId`
-            LEFT JOIN dbc_itemgroupsounds igs ON igs.`id` = idi.`groupSoundId`
-            LEFT JOIN dbc_material m          ON   m.`id` = i.`material`
-            SET       i.`pickUpSoundId`    = IFNULL(igs.`pickUpSoundId`,   0),
-                      i.`dropDownSoundId`  = IFNULL(igs.`dropDownSoundId`, 0),
-                      i.`sheatheSoundId`   = IFNULL(m.`sheatheSoundId`,    0),
-                      i.`unsheatheSoundId` = IFNULL(m.`unsheatheSoundId`,  0)'
-        );
 
         DB::Aowow()->qry('TRUNCATE ::items_sounds');
 
