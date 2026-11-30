@@ -121,6 +121,23 @@ Esto debería guiarlo con una participación mínima requerida por su parte, per
 
 Cuando haya creado su cuenta de administrador, habrá terminado.
 
+#### 7. Opcional: visor de modelos 3D
+
+Las páginas de PNJ, entidades y objetos pueden mostrar su modelo en 3D debajo de Notas rápidas, dibujado en el navegador con WebGL a partir de archivos convertidos desde los datos de su propio cliente. Los visitantes pueden ocultarlo, y "Ver en 3D" abre una vista más grande. Está desactivado por defecto y no hace peticiones a otros sitios.
+
+1. Ejecute `php aowow --update` si su instalación es anterior al visor; añade las opciones `modelviewer_3d` y `modelviewer_url`.
+2. Extraiga también estos directorios de los archivos del cliente en `setup/mpqdata/` (o `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` y `Textures/BakedNpcTextures/`.
+3. Ejecute `php aowow --build=modelviewer`. Convierte los modelos a `static/modelviewer/models/` y sus texturas a `static/modelviewer/textures2/` y tarda un rato, durante el cual el sitio está en modo de mantenimiento. Añada `--force` para convertirlos de nuevo.
+4. Ponga `modelviewer_3d` a `1` con `php aowow --siteconfig`.
+
+Las páginas que ya están en caché mantienen su estado anterior hasta que la caché caduca, así que vacíe `cache/template/` (o memcached) después de cambiar `modelviewer_3d` o de volver a ejecutar la conversión.
+
+Para servir los archivos de modelos desde otro servidor que usted controle, copie allí ambos directorios y ponga en `modelviewer_url` su URL base (el directorio que contiene `models/` y `textures2/`). Ese servidor debe permitir peticiones de origen cruzado desde su sitio AoWoW (cabecera CORS `Access-Control-Allow-Origin`). AoWoW no puede comprobar de antemano si ese servidor tiene un modelo, así que con `modelviewer_url` definido "Ver en 3D" sigue activo en las páginas sin modelo convertido (anillos, abalorios, entidades WMO) y muestra que no hay modelo disponible. Si `modelviewer_url` está vacío, los archivos se sirven desde `static/modelviewer/` bajo `STATIC_URL`, que necesita la misma cabecera si está en otro servidor.
+
+Los modelos se muestran en su pose de reposo, sin animaciones. Los PNJ humanoides se muestran sin su equipo, y las entidades que son WMO (edificios grandes, barcos) no tienen vista 3D. Las armas, escudos, cascos y hombreras se muestran solos (los cascos usan el modelo de humano varón). El resto de la armadura se muestra puesta en un personaje, con un selector de raza y sexo que empieza con un humano varón.
+
+En lugar de convertir los archivos del cliente, el visor puede cargar los modelos desde un servidor ZamModelViewer externo, el mismo enfoque que usa [Keira3](https://github.com/azerothcore/Keira3). Ponga `modelviewer_source` a `1`, `modelviewer_ext_script_url` a la URL del `viewer.min.js` del servidor y `modelviewer_ext_data_url` a su ruta de contenido. Ambas URL están vacías por defecto, y mientras alguna esté vacía se usan los archivos locales. Las páginas cargan entonces el script ZamModelViewer de Wowhead desde ese servidor, y el script también carga su hoja de estilos desde `wow.zamimg.com`. Estos servidores suelen tener datos de la versión actual (retail), así que cuando no tiene modelo para el ID de visualización 3.3.5 de un objeto, se usa en su lugar el ID de visualización retail del objeto de la tabla `aowow_items_retail_display` (que rellenan las actualizaciones SQL). Con esta fuente no hace falta extraer archivos del cliente, los modelos reproducen su animación de reposo, y las armas, cascos y hombreras también se pueden mostrar en un personaje.
+
 ## Solución de problemas
 
 **P: La página aparece blanca, sin ningún estilo.**

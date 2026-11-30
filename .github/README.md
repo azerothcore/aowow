@@ -136,6 +136,23 @@ When you've created your admin account you are done.
 
 To let players log in with their AzerothCore game account, configure the auth database and set the account auth mode (`acc_auth_mode`) to `1` (realm) via `php aowow --siteconfig`.
 
+#### 7. Optional: 3D model viewer
+
+NPC, object and item pages can show their model in 3D below Quick Facts, rendered in the browser with WebGL from files converted out of your own client data. Visitors can hide it, and "View in 3D" opens a larger view. It is disabled by default and makes no requests to other sites.
+
+1. Run `php aowow --update` if your install predates the viewer; it adds the `modelviewer_3d` and `modelviewer_url` settings.
+2. Also extract these directories from the client archives into `setup/mpqdata/` (or `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` and `Textures/BakedNpcTextures/`.
+3. Run `php aowow --build=modelviewer`. It converts the models to `static/modelviewer/models/` and their textures to `static/modelviewer/textures2/` and takes a while, during which the site is in maintenance mode. Add `--force` to convert again.
+4. Set `modelviewer_3d` to `1` via `php aowow --siteconfig`.
+
+Pages that are already cached keep their old state until the cache expires, so empty `cache/template/` (or flush memcached) after changing `modelviewer_3d` or running the conversion again.
+
+To serve the model files from another host you control, copy both directories there and set `modelviewer_url` to their base URL (the directory that contains `models/` and `textures2/`). That host must allow cross-origin requests from your AoWoW site (CORS header `Access-Control-Allow-Origin`). AoWoW can't check that host for a model in advance, so with `modelviewer_url` set "View in 3D" stays active on pages without a converted model (rings, trinkets, WMO gameobjects) and shows that no model is available. When `modelviewer_url` is empty, the files are served from `static/modelviewer/` under `STATIC_URL`, which needs the same header if it is on another host.
+
+Models are shown in their resting pose without animations. Humanoid NPCs are shown without their equipment, and gameobjects that are WMOs (large buildings, ships) have no 3D view. Weapons, shields, helmets and shoulders are shown on their own (helmets use the human male model). Other armor is shown worn by a character, with a race and gender picker that defaults to a human male.
+
+Instead of converting the client files, the viewer can load the models from an external ZamModelViewer host, the same approach [Keira3](https://github.com/azerothcore/Keira3) uses. Set `modelviewer_source` to `1`, `modelviewer_ext_script_url` to the URL of the host's `viewer.min.js` and `modelviewer_ext_data_url` to its content path. Both URLs are empty by default, and while either is empty the local files are used. The pages then load Wowhead's ZamModelViewer script from that host, and the script also loads its stylesheet from `wow.zamimg.com`. Such hosts usually have retail data, so when the host has no model for an item's 3.3.5 display ID, the item's retail display ID from the `aowow_items_retail_display` table (filled by the SQL updates) is used instead. With this source no client files need to be extracted, models play their standing animation, and weapons, helmets and shoulders can also be shown on a character.
+
 ## Troubleshooting
 
 **Q: The Page appears white, without any styles.**
