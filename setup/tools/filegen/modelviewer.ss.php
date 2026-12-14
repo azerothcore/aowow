@@ -81,7 +81,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         // the conversion reads gigabytes of client data, so a plain --build does not pull it in
         if (!in_array('modelviewer', (array)CLISetup::getOpt('build')))
         {
-            CLI::write('[modelviewer] skipped, run it with --build=modelviewer', CLI::LOG_INFO);
+            CLI::write('[modelviewer] skipped, run it with --build=modelviewer', Log::LEVEL_INFO);
             return true;
         }
 
@@ -92,7 +92,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         {
             if (!($dbc[$name] = $this->readDBC($name)))
             {
-                CLI::write('[modelviewer] '.$name.'.dbc not found in '.CLISetup::$srcDir.' or not a valid WDBC file', CLI::LOG_ERROR);
+                CLI::write('[modelviewer] '.$name.'.dbc not found in '.CLISetup::$srcDir.' or not a valid WDBC file', Log::LEVEL_ERROR);
                 return false;
             }
         }
@@ -156,9 +156,9 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 $nOk++;
 
             if (($nOk + $nSkip) % 500 == 0)
-                CLI::write(' - '.($nOk + $nSkip).'/'.$total, CLI::LOG_BLANK, true, true);
+                CLI::write(' - '.($nOk + $nSkip).'/'.$total, Log::LEVEL_ALWAYS, true, true);
         }
-        CLI::write('[modelviewer] creature displays: '.$nOk.' written, '.$nSkip.' without model data', CLI::LOG_OK);
+        CLI::write('[modelviewer] creature displays: '.$nOk.' written, '.$nSkip.' without model data', Log::LEVEL_OK);
 
         $nOk = $nSkip = 0;
         CLI::write('[modelviewer] converting '.count($dbc['GameObjectDisplayInfo']).' gameobject displays');
@@ -173,7 +173,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             if ($this->writeJson(self::DEST.'models/object/'.$id.'.json', ['mesh' => $mesh, 'tex' => new \stdClass(), 'scale' => 1]))
                 $nOk++;
         }
-        CLI::write('[modelviewer] gameobject displays: '.$nOk.' written, '.$nSkip.' without model data or WMO', CLI::LOG_OK);
+        CLI::write('[modelviewer] gameobject displays: '.$nOk.' written, '.$nSkip.' without model data or WMO', Log::LEVEL_OK);
 
         $this->convertCharacters($dbc);
 
@@ -240,13 +240,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
                 $nOk++;
 
             if (($nOk + $nSkip) % 1000 == 0)
-                CLI::write(' - '.($nOk + $nSkip).'/'.count($dbc['ItemDisplayInfo']), CLI::LOG_BLANK, true, true);
+                CLI::write(' - '.($nOk + $nSkip).'/'.count($dbc['ItemDisplayInfo']), Log::LEVEL_ALWAYS, true, true);
         }
-        CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without model or textures', CLI::LOG_OK);
+        CLI::write('[modelviewer] item displays: '.$nOk.' written, '.$nSkip.' without model or textures', Log::LEVEL_OK);
 
         if ($this->nWriteErr)
         {
-            CLI::write('[modelviewer] '.$this->nWriteErr.' files could not be written to '.self::DEST, CLI::LOG_ERROR);
+            CLI::write('[modelviewer] '.$this->nWriteErr.' files could not be written to '.self::DEST, Log::LEVEL_ERROR);
             return false;
         }
 
@@ -274,7 +274,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
             {
                 if (!($mesh = $this->convertMesh('Character/'.$folder.'/'.$gender.'/'.$folder.$gender)))
                 {
-                    CLI::write('[modelviewer] no character model for '.$folder.' '.$gender, CLI::LOG_WARN);
+                    CLI::write('[modelviewer] no character model for '.$folder.' '.$gender, Log::LEVEL_WARN);
                     continue;
                 }
 
@@ -297,7 +297,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
                     $nOk++;
             }
         }
-        CLI::write('[modelviewer] characters: '.$nOk.' written', CLI::LOG_OK);
+        CLI::write('[modelviewer] characters: '.$nOk.' written', Log::LEVEL_OK);
     }
 
     /** @return array<int, array> rows keyed by first column; string columns resolved where they look like string offsets of the named DBC */
@@ -427,7 +427,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         }
         catch (\UnexpectedValueException $e)
         {
-            CLI::write('[modelviewer] '.$m2File.': '.$e->getMessage(), CLI::LOG_WARN);
+            CLI::write('[modelviewer] '.$m2File.': '.$e->getMessage(), Log::LEVEL_WARN);
             return null;
         }
 
@@ -572,7 +572,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         $blp = new BLP2File($src);
         if ($blp->error || !($im = $blp->exportGD()))
         {
-            CLI::write('[modelviewer] '.$src.': '.($blp->error ?: 'unreadable BLP'), CLI::LOG_WARN);
+            CLI::write('[modelviewer] '.$src.': '.($blp->error ?: 'unreadable BLP'), Log::LEVEL_WARN);
             return null;
         }
 
@@ -601,7 +601,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
         // json_encode fails on NAN/INF from malformed vertex data; writing its false would leave an empty file that later runs skip
         if (($json = json_encode($data, JSON_UNESCAPED_SLASHES)) === false)
         {
-            CLI::write('[modelviewer] '.$file.' not written: '.json_last_error_msg(), CLI::LOG_WARN);
+            CLI::write('[modelviewer] '.$file.' not written: '.json_last_error_msg(), Log::LEVEL_WARN);
             return false;
         }
 
