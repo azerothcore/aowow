@@ -156,14 +156,28 @@ enum Locale : int
 
         // e.g.: de,de-DE;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6
         foreach (explode(',', $httpAccept) as $loc)
-            if (preg_match('/([a-z\-]+)(?:\s*;\s*q\s*=\s*([\.\d]+))?/ui', $loc, $m, PREG_UNMATCHED_AS_NULL))
-                $available[Util::lower($m[1])] = floatVal($m[2] ?? 1); // no quality set: assume 100%
+        {
+            if (!preg_match('/^\s*([a-z\-]+)(?:\s*;\s*q\s*=\s*([^\s,;]+))?\s*$/ui', $loc, $m, PREG_UNMATCHED_AS_NULL))
+                continue;
+
+            $q = $m[2] === null ? 1.0 : (is_numeric($m[2]) ? (float)$m[2] : -1.0);
+            if ($q < 0.0 || $q > 1.0)
+                continue;
+
+            $available[Util::lower($m[1])] = $q;
+        }
 
         arsort($available, SORT_NUMERIC);                   // highest quality on top
 
+        $codeMap = [];
         foreach (self::cases() as $l)
-            if ($l->validate() && array_intersect($available, $l->httpCode()))
-                return $l;
+            if ($l->validate())
+                foreach ($l->httpCode() as $code)
+                    $codeMap[$code] ??= $l;
+
+        foreach ($available as $code => $q)
+            if ($q > 0 && isset($codeMap[$code]))
+                return $codeMap[$code];
 
         return null;
     }

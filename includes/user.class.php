@@ -52,8 +52,10 @@ class User
 
         # set locale #
 
-        if (isset($_SESSION['locale']) && $_SESSION['locale'] instanceof Locale)
-            self::$preferedLoc = $_SESSION['locale']->validate() ?? Locale::getFallback();
+        if (isset($_SESSION['locale']) && $_SESSION['locale'] instanceof Locale && ($loc = $_SESSION['locale']->validate()))
+            self::$preferedLoc = $loc;
+        else if (is_string($_COOKIE['aowow_locale'] ?? null) && ($loc = Locale::tryFromDomain($_COOKIE['aowow_locale'])))
+            self::$preferedLoc = $loc;
         else if ($loc = Locale::tryFromHttpAcceptLanguage())
             self::$preferedLoc = $loc;
         else
@@ -204,6 +206,19 @@ class User
     {
         $_SESSION['user']    = self::$id;
         $_SESSION['locale']  = self::$preferedLoc;
+        $locDomain = self::$preferedLoc->domain();
+        if (!headers_sent() && ($_COOKIE['aowow_locale'] ?? '') !== $locDomain)
+        {
+            $ok = setcookie('aowow_locale', $locDomain, [
+                'expires'  => time() + YEAR,
+                'path'     => '/',
+                'secure'   => (($_SERVER['HTTPS'] ?? 'off') != 'off') || Cfg::get('FORCE_SSL'),
+                'httponly' => true,
+                'samesite' => 'Lax'
+            ]);
+            if ($ok)
+                $_COOKIE['aowow_locale'] = $locDomain;
+        }
         // $_SESSION['dataKey'] does not depend on user login status and is set in User::init()
 
         if (self::isLoggedIn() && $toDB)
