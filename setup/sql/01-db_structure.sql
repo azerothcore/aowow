@@ -1597,6 +1597,20 @@ CREATE TABLE `aowow_items` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `aowow_items_retail_display`
+--
+
+DROP TABLE IF EXISTS `aowow_items_retail_display`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `aowow_items_retail_display` (
+  `id` mediumint unsigned NOT NULL COMMENT 'item_template.entry',
+  `displayId` mediumint unsigned NOT NULL COMMENT 'retail ItemDisplayInfo id',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `aowow_items_search`
 --
 
@@ -3160,6 +3174,21 @@ CREATE TABLE `aowow_spell` (
   KEY `idx_casttime` (`castTimeId`),
   KEY `idx_duration` (`durationId`),
   KEY `idx_toolcategory2` (`toolCategory2`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `aowow_spell_learn_spell`
+--
+
+DROP TABLE IF EXISTS `aowow_spell_learn_spell`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `aowow_spell_learn_spell` (
+  `entry` mediumint unsigned NOT NULL DEFAULT 0,
+  `SpellID` mediumint unsigned NOT NULL DEFAULT 0,
+  `Active` tinyint unsigned NOT NULL DEFAULT 1,
+  PRIMARY KEY (`entry`, `SpellID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
