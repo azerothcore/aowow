@@ -67,14 +67,14 @@ cp "$DBC_DIR"/*.dbc setup/mpqdata/enus/DBFilesClient/
 wget -q https://raw.githubusercontent.com/wowgaming/3.3.5-interface-files/refs/heads/main/GlobalStrings.lua -O setup/mpqdata/enus/Interface/FrameXML/GlobalStrings.lua
 
 sql -e "SET GLOBAL range_optimizer_max_mem_size = 0;"
-sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '3' WHERE \`key\` = 'debug'; UPDATE aowow_config SET \`value\` = '1' WHERE \`key\` = 'locales';"
+sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '3' WHERE \`key\` = 'log_level'; UPDATE aowow_config SET \`value\` = '1' WHERE \`key\` = 'locales';"
 
 # same order as php aowow --setup: updates come last and re-run the sql/build scripts they schedule
 php aowow --sql
 php aowow --build="$BUILD_SCRIPTS"
 php aowow --update
 
-sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '0' WHERE \`key\` IN ('debug', 'maintenance');"
+sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '0' WHERE \`key\` IN ('log_level', 'maintenance');"
 
 if [ "$DUMP" = "1" ]; then
     mysqldump -u "$DB_USER" -p"$DB_PASS" -h "$DB_HOST" -P "$DB_PORT" "$AOWOW_DB" --ignore-table="$AOWOW_DB.aowow_config" > aowow_update.sql
