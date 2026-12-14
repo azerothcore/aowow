@@ -22,12 +22,13 @@ CLISetup::registerSetup("build", new class extends SetupScript
 
     // AC stores class stats per level and a flat modifier per race; the stats of a race/class pair are their sum
     // level 1 stats of each race: lowest value over the classes it can play
+    // playercreateinfo stores race and class as bitmasks (raceMask/classMask) since AC DB update 2026_12_08_04
     private const BASE_STATS_QUERY =
-       'SELECT    pci.`race` AS ARRAY_KEY,
+       'SELECT    prs.`Race` AS ARRAY_KEY,
                   MIN(pcs.`Strength` + prs.`Strength`), MIN(pcs.`Agility` + prs.`Agility`), MIN(pcs.`Stamina` + prs.`Stamina`), MIN(pcs.`Intellect` + prs.`Intellect`), MIN(pcs.`Spirit` + prs.`Spirit`)
         FROM      playercreateinfo pci
-        JOIN      player_class_stats pcs ON pcs.`Class` = pci.`class` AND pcs.`Level` = 1
-        JOIN      player_race_stats  prs ON prs.`Race`  = pci.`race`';
+        JOIN      player_class_stats pcs ON pci.`classMask` & (1 << (pcs.`Class` - 1)) AND pcs.`Level` = 1
+        JOIN      player_race_stats  prs ON pci.`raceMask`  & (1 << (prs.`Race`  - 1))';
 
     public function generate() : bool
     {
@@ -90,7 +91,7 @@ CLISetup::registerSetup("build", new class extends SetupScript
     // { str, agi, sta, int, spi, raceMod1, raceMod2 }
     private function race() : array
     {
-        $raceData = DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' GROUP BY pci.`race` ORDER BY pci.`race` ASC');
+        $raceData = DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' GROUP BY prs.`Race` ORDER BY prs.`Race` ASC');
         foreach ($raceData as &$rd)
             $rd = array_values($rd + [[], []]);
 
@@ -135,9 +136,9 @@ CLISetup::registerSetup("build", new class extends SetupScript
         {
             // humans can't be hunter, shaman, druids (use tauren here)
             if (in_array($class, [3, 7, 11]))
-                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE pci.`race` = 6 GROUP BY pci.`race`')[6]);
+                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE prs.`Race` = 6 GROUP BY prs.`Race`')[6]);
             else
-                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE pci.`race` = 1 GROUP BY pci.`race`')[1]);
+                $offset = array_values(DB::World()->selectAssoc(self::BASE_STATS_QUERY . ' WHERE prs.`Race` = 1 GROUP BY prs.`Race`')[1]);
 
             $gtData = DB::Aowow()->selectAssoc(
                'SELECT mlecrt.idx - %i AS ARRAY_KEY, mlecrt.chance * 100, splcrt.chance * 100, mlecrt.chance * 100 * %f, baseHP5.ratio * 1, extraHP5.ratio * 1
