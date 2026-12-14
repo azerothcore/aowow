@@ -1613,13 +1613,13 @@ class ItemList extends DBTypeList
         if ($dps <= 54.8)
             return 0.0;
 
-        // test druid usability
-        if ($this->curTpl['subClass'] == ITEM_SUBCLASS_MISC_WEAPON)
-            return $dps * 14;
-
-        if (static::$feralWeaponMask ??= DB::Aowow()->selectCell('SELECT `weaponTypeMask` FROM ::classes WHERE `id` = %i', ChrClass::DRUID->value))
-            if ((1 << $this->curTpl['subClass']) & static::$feralWeaponMask)
-                return $dps * 14;
+        // cannot be used by druids
+        if ($this->curTpl['subClass'] != ITEM_SUBCLASS_MISC_WEAPON)
+        {
+            static::$feralWeaponMask ??= (int)DB::Aowow()->selectCell('SELECT `weaponTypeMask` FROM ::classes WHERE `id` = %i', ChrClass::DRUID->value);
+            if (!((1 << $this->curTpl['subClass']) & static::$feralWeaponMask))
+                return 0.0;
+        }
 
         return round(($dps - 54.8) * 14);
     }
