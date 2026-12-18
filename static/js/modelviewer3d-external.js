@@ -151,7 +151,8 @@
             zam      = null,
             loadId   = 0,
             animSel  = null,
-            animName = DEFAULT_ANIM,                        // kept across loads, so a race or gender change keeps the animation
+            animName = DEFAULT_ANIM,
+            animKey  = '',                                  // model the animation was picked for; a race or gender change keeps it
             animPoll = 0;
 
         $(canvas).hide();
@@ -167,6 +168,14 @@
 
             zam = null;
             box.empty();
+        }
+
+        function animFor(key)
+        {
+            if (key != animKey)
+                animName = DEFAULT_ANIM;
+
+            animKey = key;
         }
 
         function zamCall(method, args)
@@ -255,6 +264,8 @@
         {
             var id = ++loadId;
 
+            animFor(kind + displayId);
+
             return Promise.all([loadScript(), exists('meta/' + kind + '/' + displayId + '.json')]).then(function (r)
             {
                 return r[1] ? show(id, { type: KIND_TYPES[kind], id: displayId }) : noModel(id);
@@ -269,6 +280,8 @@
                 meta   = function (d) { return (ARMOR_META.indexOf(slot) != -1 ? 'meta/armor/' + slot + '/' : 'meta/item/') + d + '.json'; },
                 page   = window.g_modelViewer3d || {},
                 retail = page.displayId == displayId ? page.retailDisplayId : 0;
+
+            animFor('item' + displayId);
 
             if (!type && !onChar)
                 return Promise.resolve(noModel(id));
