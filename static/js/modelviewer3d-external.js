@@ -211,10 +211,10 @@
 
         function fillAnimations(names)
         {
-            // never another entry of the list: the first one by name is usually an attack. Without Stand the model keeps the
-            // pose the viewer loaded it in and the dropdown shows no animation
+            // never another entry of a longer list: the first one by name is usually an attack. Without Stand the model keeps
+            // the pose the viewer loaded it in and the dropdown shows no animation, unless the model has only one
             if (names.indexOf(animName) == -1)
-                animName = names.indexOf(DEFAULT_ANIM) != -1 ? DEFAULT_ANIM : '';
+                animName = names.indexOf(DEFAULT_ANIM) != -1 ? DEFAULT_ANIM : (names.length == 1 ? names[0] : '');
 
             // the viewer starts every model with Stand
             if (animName && animName != DEFAULT_ANIM)
