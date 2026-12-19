@@ -19,9 +19,10 @@ CHARACTERS_DB="${CHARACTERS_DB:-acore_characters}"
 CLIENT_DATA_VERSION="${CLIENT_DATA_VERSION:-v20.0}"
 # folder with the client DBC files; downloaded from wowgaming/client-data when empty
 DBC_DIR="${DBC_DIR:-}"
-# 3.3.5 has no map data for most classic and TBC instances (Karazhan, Stratholme, ...). This adds the 4.3.4
-# WorldMapArea/DungeonMap rows for them on top of the 3.3.5 DBCs, plus their floor names for img-maps; the
-# 3.3.5 rows are not changed. Set DBC_OVERRIDES=0 to build with the plain 3.3.5 files.
+# 3.3.5 has no map data for most classic and TBC instances (Karazhan, Stratholme, ...). This replaces
+# WorldMapArea.dbc and DungeonMap.dbc with the client-data v20.0 ones plus the 4.3.4 rows for those maps
+# (the only 3.3.5 row changed is the unused DungeonMap row 28), and adds their floor names for img-maps.
+# Set DBC_OVERRIDES=0 to build with the plain files, e.g. when DBC_DIR has custom rows in those two DBCs.
 DBC_OVERRIDES="${DBC_OVERRIDES:-1}"
 DBC_OVERRIDES_URL="https://github.com/wowgaming/client-data/releases/download/aowow-dbc-overrides-v1/aowow-dbc-overrides.zip"
 DBC_OVERRIDES_SHA256="bd03a8c322a7aa8e88739aa584872d29e6aa4358d47ad8d658eac59651b15ebf"
