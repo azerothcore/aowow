@@ -801,11 +801,17 @@
                     rows.remove();
             };
 
+            // animation dropdown on its own row below the model; modelviewer3d-external.js only
+            var animRow = function ()
+            {
+                if (viewer.animationSelect)
+                    box.append($('<div/>', { 'class': 'modelviewer3d-settings', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(viewer.animationSelect()));
+            };
+
             if (KINDS[cfg.type] != 'item')
             {
                 viewer.load(KINDS[cfg.type], cfg.displayId).then(onDone);
-                if (viewer.animationSelect)                 // modelviewer3d-external.js can play the model's animations
-                    box.append($('<div/>', { 'class': 'modelviewer3d-settings', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(viewer.animationSelect()));
+                animRow();
             }
             else
             {
@@ -820,7 +826,7 @@
                 {
                     // animations outside the race and gender selects, which the toggle hides while the item is shown alone
                     box.append(viewer.characterToggle(cfg.slot, charSelects(reload), function () { reload(charGet()); }));
-                    box.append($('<div/>', { 'class': 'modelviewer3d-settings', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(viewer.animationSelect()));
+                    animRow();
                 }
             }
         }
