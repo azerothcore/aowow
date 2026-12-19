@@ -2,7 +2,8 @@
  * External source for modelviewer3d.js (config MODELVIEWER_SOURCE = 1), loaded before it.
  * Draws the models with Wowhead's ZamModelViewer, loading the script from g_modelViewer3dExternal.scriptUrl and the
  * meta/*.json, mo3/*.mo3 and texture files from the content path g_modelViewer3dExternal.dataUrl.
- * window.ModelViewer3DExternal has the interface of the Viewer in modelviewer3d.js: load(), loadItem() and free().
+ * window.ModelViewer3DExternal has the interface of the Viewer in modelviewer3d.js: load(), loadItem() and free(),
+ * plus characterToggle() and animationSelect() for the controls only this source supports.
  */
 
 (function ()
@@ -29,7 +30,12 @@
         CHAR_OPTIONS   = ['Face', 'Skin Color', 'Hair Style', 'Hair Color', 'Facial Hair', 'Mustache', 'Beard', 'Sideburns', 'Face Shape', 'Eyebrow',
                           'Jaw Features', 'Face Features', 'Skin Type', 'Ears', 'Horns', 'Blindfold', 'Tattoo', 'Eye Color', 'Tattoo Color', 'Armbands',
                           'Jewelry Color', 'Bracelets', 'Necklace', 'Earring'],
-        STORAGE_ON_CHAR = 'aowow_modelviewer3d_on_character';
+        STORAGE_ON_CHAR = 'aowow_modelviewer3d_on_character',
+        DEFAULT_ANIM   = 'Stand',
+        // the viewer adds this to the end of every model's animation list; it is not an animation of the model
+        FAKE_ANIMS     = ['DressingRoom'],
+        ANIM_POLL_MS   = 100,
+        ANIM_POLL_MAX  = 600;                               // stop waiting for the model after a minute
 
     var STRINGS = {
         enus: { noModel: 'No 3D model available.',       onChar: 'Show on character' },
@@ -73,7 +79,7 @@
             {
                 // globals the viewer expects from wowhead.com; aowow itself uses $WH
                 if (!window.WH)
-                    window.WH = { debug: function () { }, defaultAnimation: 'Stand', WebP: { getImageExtension: function () { return '.webp'; } } };
+                    window.WH = { debug: function () { }, defaultAnimation: DEFAULT_ANIM, WebP: { getImageExtension: function () { return '.webp'; } } };
 
                 if (window.ZamModelViewer)
                     return resolve();
@@ -130,24 +136,104 @@
         });
     }
 
+    // animation names as in AnimationData.dbc ("AttackUnarmed", "Attack1H") with spaces between the words
+    function animLabel(name)
+    {
+        return name.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
+    }
+
     // the viewer draws into a div of the canvas size; the canvas itself stays hidden
     function ExternalViewer(canvas, opts)
     {
-        var w      = parseInt(canvas.style.width) || canvas.width,
-            h      = parseInt(canvas.style.height) || canvas.height,
-            box    = $('<div/>', { css: { width: w + 'px', height: h + 'px' } }).insertBefore(canvas),
-            zam    = null,
-            loadId = 0;
+        var w        = parseInt(canvas.style.width) || canvas.width,
+            h        = parseInt(canvas.style.height) || canvas.height,
+            box      = $('<div/>', { css: { width: w + 'px', height: h + 'px' } }).insertBefore(canvas),
+            zam      = null,
+            loadId   = 0,
+            animSel  = null,
+            animName = DEFAULT_ANIM,
+            animKey  = '',                                  // model the animation was picked for; a race or gender change keeps it
+            animPoll = 0;
 
         $(canvas).hide();
 
         function free()
         {
+            clearInterval(animPoll);
+            if (animSel)
+                animSel.empty().hide();
+
             if (zam)
                 zam.destroy();
 
             zam = null;
             box.empty();
+        }
+
+        function animFor(key)
+        {
+            if (key != animKey)
+                animName = DEFAULT_ANIM;
+
+            animKey = key;
+        }
+
+        function zamCall(method, args)
+        {
+            try { return zam ? zam.method(method, args) : null; } catch (e) { return null; }
+        }
+
+        // names of the animations in the loaded model file, sorted by name
+        function animList()
+        {
+            var n = zamCall('getNumAnimations') || 0, names = [];
+            for (var i = 0; i < n; i++)
+            {
+                var a = zamCall('getAnimation', [i]);
+                if (a && FAKE_ANIMS.indexOf(a) == -1 && names.indexOf(a) == -1)
+                    names.push(a);
+            }
+
+            return names.sort(function (a, b) { return $WH.strcmp(animLabel(a), animLabel(b)); });
+        }
+
+        function fillAnimations(names)
+        {
+            if (names.indexOf(animName) == -1)
+                animName = names.indexOf(DEFAULT_ANIM) != -1 ? DEFAULT_ANIM : names[0];
+
+            // the viewer starts every model with WH.defaultAnimation
+            if (animName != DEFAULT_ANIM)
+                zamCall('setAnimation', [animName]);
+
+            if (!animSel)
+                return;
+
+            animSel.empty();
+            names.forEach(function (a) { animSel.append($('<option/>', { val: a, text: animLabel(a) })); });
+            animSel.val(animName).toggle(names.length > 1);
+        }
+
+        // the model files load after the viewer is created and it has no load callback
+        function watchAnimations(id)
+        {
+            var tries = 0;
+
+            clearInterval(animPoll);
+            animPoll = setInterval(function ()
+            {
+                if (id != loadId || !zam || ++tries > ANIM_POLL_MAX)
+                    return clearInterval(animPoll);
+
+                if (!zamCall('isLoaded'))
+                    return;
+
+                clearInterval(animPoll);
+
+                var names = animList();
+                if (names.length)
+                    fillAnimations(names);
+            }, ANIM_POLL_MS);
         }
 
         function show(id, models, extra)
@@ -158,6 +244,7 @@
             free();
             opts.message();
             zam = new ZamModelViewer($.extend({ type: 2, contentPath: cfg.dataUrl, container: box, aspect: w / h, hd: false, models: models }, extra));
+            watchAnimations(id);
 
             return true;
         }
@@ -177,6 +264,8 @@
         {
             var id = ++loadId;
 
+            animFor(kind + displayId);
+
             return Promise.all([loadScript(), exists('meta/' + kind + '/' + displayId + '.json')]).then(function (r)
             {
                 return r[1] ? show(id, { type: KIND_TYPES[kind], id: displayId }) : noModel(id);
@@ -191,6 +280,8 @@
                 meta   = function (d) { return (ARMOR_META.indexOf(slot) != -1 ? 'meta/armor/' + slot + '/' : 'meta/item/') + d + '.json'; },
                 page   = window.g_modelViewer3d || {},
                 retail = page.displayId == displayId ? page.retailDisplayId : 0;
+
+            animFor('item' + displayId);
 
             if (!type && !onChar)
                 return Promise.resolve(noModel(id));
@@ -238,9 +329,26 @@
             return $('<div/>', { css: { 'text-align': 'center', margin: '6px 0 0' } }).append(check, $('<label/>', { 'for': 'modelviewer3d-on-character', text: ' ' + str('onChar') }), selects);
         };
 
+        // dropdown with the animations of the shown model; hidden while the model has less than two
+        this.animationSelect = function ()
+        {
+            if (!animSel)
+            {
+                animSel = $('<select/>', { 'aria-label': LANG.animation, title: LANG.animation }).hide();
+                animSel.on('change', function ()
+                {
+                    animName = animSel.val();
+                    zamCall('setAnimation', [animName]);
+                });
+            }
+
+            return animSel;
+        };
+
         this.free = function ()
         {
             loadId++;
+            animKey = '';                                   // reopening the same model starts at Stand again
             free();
         };
     }

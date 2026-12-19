@@ -714,8 +714,8 @@
         this.free = free;
     }
 
-    // race and gender dropdowns for items worn by a character
-    function charSelects(onChange)
+    // race and gender dropdowns for items worn by a character, followed by the viewer's animation dropdown if one is passed
+    function charSelects(onChange, viewer)
     {
         var cur  = charGet(),
             race = $('<select/>', { 'aria-label': LANG.race }),
@@ -739,7 +739,11 @@
         race.on('change', change);
         sex.on('change', change);
 
-        return $('<div/>', { 'class': 'modelviewer3d-character', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(race, ' ', sex);
+        var div = $('<div/>', { 'class': 'modelviewer3d-character', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(race, ' ', sex);
+        if (viewer && viewer.animationSelect)
+            div.append(' ', viewer.animationSelect());
+
+        return div;
     }
 
     /* inline viewer below Quick Facts */
@@ -797,8 +801,18 @@
                     rows.remove();
             };
 
+            // animation dropdown on its own row below the model; modelviewer3d-external.js only
+            var animRow = function ()
+            {
+                if (viewer.animationSelect)
+                    box.append($('<div/>', { 'class': 'modelviewer3d-settings', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(viewer.animationSelect()));
+            };
+
             if (KINDS[cfg.type] != 'item')
+            {
                 viewer.load(KINDS[cfg.type], cfg.displayId).then(onDone);
+                animRow();
+            }
             else
             {
                 var nLoads = 0,
@@ -807,9 +821,13 @@
                 // a race or gender change supersedes the first load, which then resolves false too
                 reload(charGet()).then(function (shown) { if (nLoads == 1) onDone(shown); });
                 if (WORN_SLOTS.indexOf(cfg.slot) != -1)
-                    box.append(charSelects(reload));
+                    box.append(charSelects(reload, viewer));
                 else if (viewer.characterToggle)            // modelviewer3d-external.js can also show weapons, helmets and shoulders on a character
+                {
+                    // animations outside the race and gender selects, which the toggle hides while the item is shown alone
                     box.append(viewer.characterToggle(cfg.slot, charSelects(reload), function () { reload(charGet()); }));
+                    animRow();
+                }
             }
         }
 
@@ -860,12 +878,14 @@
             screen.append(canvas, lbMsg);
             dest.append($('<div/>', { css: { 'background-color': '#181818' } }).append(screen));
 
+            lbViewer = new (window.ModelViewer3DExternal || Viewer)(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
+
             var close = $('<a/>', { 'class': 'modelviewer-close', href: 'javascript:;', click: Lightbox.hide }).append($('<span/>'));
             dest.append($('<div/>', { css: { 'float': 'right' } }).append(close));
             dest.append($('<div/>', { css: { 'float': 'left', padding: '8px 0' } }).append($('<small/>', { text: str('help') })));
+            if (lbViewer.animationSelect)
+                dest.append($('<div/>', { css: { 'float': 'left', padding: '5px 0 0 12px' } }).append(lbViewer.animationSelect()));
             dest.append($('<div/>', { 'class': 'clear' }));
-
-            lbViewer = new (window.ModelViewer3DExternal || Viewer)(canvas, { wheel: true, message: function (t) { lbMsg.text(t || '').toggle(!!t); } });
         }
 
         if (KINDS[opt.type] == 'item')
