@@ -36,6 +36,17 @@ cd "$(dirname "$0")/.."
 
 sql() { mysql -u "$DB_USER" -p"$DB_PASS" -h "$DB_HOST" -P "$DB_PORT" "$@"; }
 
+# fetched before anything is reset, so a failed download leaves config and $AOWOW_DB as they were
+if [ "$DBC_OVERRIDES" = "1" ]; then
+    if ! wget -q "$DBC_OVERRIDES_URL" -O aowow-dbc-overrides.zip ||
+       ! echo "$DBC_OVERRIDES_SHA256  aowow-dbc-overrides.zip" | sha256sum -c --quiet -; then
+        echo "Could not get $DBC_OVERRIDES_URL (download failed or checksum mismatch). Set DBC_OVERRIDES=0 to build without it." >&2
+        exit 1
+    fi
+    rm -rf aowow-dbc-overrides
+    unzip -q aowow-dbc-overrides.zip -d aowow-dbc-overrides
+fi
+
 composer install --no-dev --no-interaction --no-progress
 
 if [ -f config/config.php ] && [ "$OVERWRITE_CONFIG" != "1" ]; then
@@ -74,12 +85,6 @@ cp "$DBC_DIR"/*.dbc setup/mpqdata/enus/DBFilesClient/
 wget -q https://raw.githubusercontent.com/wowgaming/3.3.5-interface-files/refs/heads/main/GlobalStrings.lua -O setup/mpqdata/enus/Interface/FrameXML/GlobalStrings.lua
 
 if [ "$DBC_OVERRIDES" = "1" ]; then
-    if ! wget -q "$DBC_OVERRIDES_URL" -O aowow-dbc-overrides.zip ||
-       ! echo "$DBC_OVERRIDES_SHA256  aowow-dbc-overrides.zip" | sha256sum -c --quiet -; then
-        echo "Could not get $DBC_OVERRIDES_URL (download failed or checksum mismatch). Set DBC_OVERRIDES=0 to build without it." >&2
-        exit 1
-    fi
-    unzip -q -o aowow-dbc-overrides.zip -d aowow-dbc-overrides
     cp aowow-dbc-overrides/*.dbc setup/mpqdata/enus/DBFilesClient/
     cat aowow-dbc-overrides/floor-strings-434.lua >> setup/mpqdata/enus/Interface/FrameXML/GlobalStrings.lua
 fi
