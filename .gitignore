@@ -51,6 +51,8 @@ composer.phar
 # setup/generate-db.sh output
 /client-data.zip
 /client-data/
+/aowow-dbc-overrides.zip
+/aowow-dbc-overrides/
 /aowow_update.sql
 /acore_world.sql
 /aowow_db.sql.zip

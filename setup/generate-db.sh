@@ -19,6 +19,12 @@ CHARACTERS_DB="${CHARACTERS_DB:-acore_characters}"
 CLIENT_DATA_VERSION="${CLIENT_DATA_VERSION:-v20.0}"
 # folder with the client DBC files; downloaded from wowgaming/client-data when empty
 DBC_DIR="${DBC_DIR:-}"
+# 3.3.5 has no map data for most classic and TBC instances (Karazhan, Stratholme, ...). This adds the 4.3.4
+# WorldMapArea/DungeonMap rows for them on top of the 3.3.5 DBCs, plus their floor names for img-maps; the
+# 3.3.5 rows are not changed. Set DBC_OVERRIDES=0 to build with the plain 3.3.5 files.
+DBC_OVERRIDES="${DBC_OVERRIDES:-1}"
+DBC_OVERRIDES_URL="https://github.com/wowgaming/client-data/releases/download/aowow-dbc-overrides-v1/aowow-dbc-overrides.zip"
+DBC_OVERRIDES_SHA256="bd03a8c322a7aa8e88739aa584872d29e6aa4358d47ad8d658eac59651b15ebf"
 # filegen scripts that work with DBC files only (no extracted images or sounds)
 BUILD_SCRIPTS="${BUILD_SCRIPTS:-demo,enchants,gems,globaljs,glyphs,itemscaling,itemsets,pets,profiler,realmmenu,realms,robots,searchbox,searchplugin,spellscaling,statistics,talentcalc,tooltips,weightpresets}"
 DUMP="${DUMP:-1}"
@@ -65,6 +71,17 @@ fi
 cp "$DBC_DIR"/*.dbc setup/mpqdata/enus/DBFilesClient/
 # GlobalStrings.lua is part of the client interface files, not of client-data
 wget -q https://raw.githubusercontent.com/wowgaming/3.3.5-interface-files/refs/heads/main/GlobalStrings.lua -O setup/mpqdata/enus/Interface/FrameXML/GlobalStrings.lua
+
+if [ "$DBC_OVERRIDES" = "1" ]; then
+    if ! wget -q "$DBC_OVERRIDES_URL" -O aowow-dbc-overrides.zip ||
+       ! echo "$DBC_OVERRIDES_SHA256  aowow-dbc-overrides.zip" | sha256sum -c --quiet -; then
+        echo "Could not get $DBC_OVERRIDES_URL (download failed or checksum mismatch). Set DBC_OVERRIDES=0 to build without it." >&2
+        exit 1
+    fi
+    unzip -q -o aowow-dbc-overrides.zip -d aowow-dbc-overrides
+    cp aowow-dbc-overrides/*.dbc setup/mpqdata/enus/DBFilesClient/
+    cat aowow-dbc-overrides/floor-strings-434.lua >> setup/mpqdata/enus/Interface/FrameXML/GlobalStrings.lua
+fi
 
 sql -e "SET GLOBAL range_optimizer_max_mem_size = 0;"
 sql "$AOWOW_DB" -e "UPDATE aowow_config SET \`value\` = '3' WHERE \`key\` = 'log_level'; UPDATE aowow_config SET \`value\` = '1' WHERE \`key\` = 'locales';"
