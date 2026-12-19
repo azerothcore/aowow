@@ -157,11 +157,16 @@
 
         $(canvas).hide();
 
-        // the viewer cancels mousedown on its canvas, so the animation dropdown would keep the focus while the model is
-        // dragged, and Home, Page Up or the arrow keys pressed after that would switch the animation
+        // the viewer cancels mousedown on its canvas, so a dropdown under the model would keep the focus while the model is
+        // dragged, and Home, Page Up or the arrow keys pressed after that would switch the animation or the race
         ['mousedown', 'touchstart'].forEach(function (e)
         {
-            box[0].addEventListener(e, function () { if (animSel) animSel.blur(); }, { capture: true, passive: true });
+            box[0].addEventListener(e, function ()
+            {
+                var el = document.activeElement;
+                if (el && el != document.body && !box[0].contains(el))
+                    el.blur();
+            }, { capture: true, passive: true });
         });
 
         function free()
