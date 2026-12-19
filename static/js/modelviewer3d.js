@@ -714,7 +714,7 @@
         this.free = free;
     }
 
-    // race and gender dropdowns for items worn by a character, followed by the viewer's animation dropdown if it has one
+    // race and gender dropdowns for items worn by a character, followed by the viewer's animation dropdown if one is passed
     function charSelects(onChange, viewer)
     {
         var cur  = charGet(),
@@ -740,7 +740,7 @@
         sex.on('change', change);
 
         var div = $('<div/>', { 'class': 'modelviewer3d-character', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(race, ' ', sex);
-        if (viewer.animationSelect)
+        if (viewer && viewer.animationSelect)
             div.append(' ', viewer.animationSelect());
 
         return div;
@@ -817,7 +817,11 @@
                 if (WORN_SLOTS.indexOf(cfg.slot) != -1)
                     box.append(charSelects(reload, viewer));
                 else if (viewer.characterToggle)            // modelviewer3d-external.js can also show weapons, helmets and shoulders on a character
-                    box.append(viewer.characterToggle(cfg.slot, charSelects(reload, viewer), function () { reload(charGet()); }));
+                {
+                    // animations outside the race and gender selects, which the toggle hides while the item is shown alone
+                    box.append(viewer.characterToggle(cfg.slot, charSelects(reload), function () { reload(charGet()); }));
+                    box.append($('<div/>', { 'class': 'modelviewer3d-settings', css: { 'text-align': 'center', margin: '6px 0 0' } }).append(viewer.animationSelect()));
+                }
             }
         }
 
