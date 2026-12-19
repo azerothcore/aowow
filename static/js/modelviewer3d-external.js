@@ -157,6 +157,18 @@
 
         $(canvas).hide();
 
+        // the viewer cancels mousedown on its canvas, so a dropdown under the model would keep the focus while the model is
+        // dragged, and Home, Page Up or the arrow keys pressed after that would switch the animation or the race
+        ['mousedown', 'touchstart'].forEach(function (e)
+        {
+            box[0].addEventListener(e, function ()
+            {
+                var el = document.activeElement;
+                if (el && el != document.body && !box[0].contains(el))
+                    el.blur();
+            }, { capture: true, passive: true });
+        });
+
         function free()
         {
             clearInterval(animPoll);
@@ -199,11 +211,13 @@
 
         function fillAnimations(names)
         {
+            // never another entry of a longer list: the first one by name is usually an attack. Without Stand the model keeps
+            // the pose the viewer loaded it in and the dropdown shows no animation, unless the model has only one
             if (names.indexOf(animName) == -1)
-                animName = names.indexOf(DEFAULT_ANIM) != -1 ? DEFAULT_ANIM : names[0];
+                animName = names.indexOf(DEFAULT_ANIM) != -1 ? DEFAULT_ANIM : (names.length == 1 ? names[0] : '');
 
-            // the viewer starts every model with WH.defaultAnimation
-            if (animName != DEFAULT_ANIM)
+            // the viewer starts every model with Stand
+            if (animName && animName != DEFAULT_ANIM)
                 zamCall('setAnimation', [animName]);
 
             if (!animSel)
