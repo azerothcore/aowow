@@ -348,6 +348,7 @@
         this.free = function ()
         {
             loadId++;
+            animKey = '';                                   // reopening the same model starts at Stand again
             free();
         };
     }
