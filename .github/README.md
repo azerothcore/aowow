@@ -138,7 +138,7 @@ To let players log in with their AzerothCore game account, configure the auth da
 
 #### 7. Optional: 3D model viewer
 
-NPC, object and item pages can show their model in 3D below Quick Facts, rendered in the browser with WebGL from files converted out of your own client data. Visitors can hide it, and "View in 3D" opens a larger view. It is disabled by default and makes no requests to other sites.
+NPC, object, item and spell pages can show their model in 3D below Quick Facts, rendered in the browser with WebGL from files converted out of your own client data. Visitors can hide it, and "View in 3D" opens a larger view. It is disabled by default and makes no requests to other sites.
 
 1. Run `php aowow --update` if your install predates the viewer; it adds the `modelviewer_3d` and `modelviewer_url` settings.
 2. Also extract these directories from the client archives into `setup/mpqdata/` (or `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` and `Textures/BakedNpcTextures/`.

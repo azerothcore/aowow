@@ -106,7 +106,7 @@ class SpellList extends DBTypeList
         SPELL_EFFECT_SUMMON_OBJECT_SLOT4,   SPELL_EFFECT_DUEL
     );
     public const array EFFECTS_MODEL_NPC        = array(
-        SPELL_EFFECT_SUMMON,                SPELL_EFFECT_SUMMON_PET,                        SPELL_EFFECT_SUMMON_DEMON,                      SPELL_EFFECT_KILL_CREDIT,                       SPELL_EFFECT_KILL_CREDIT2
+        SPELL_EFFECT_SUMMON,                SPELL_EFFECT_SUMMON_PET,                        SPELL_EFFECT_SUMMON_DEMON
     );
     public const array EFFECTS_DIRECT_SCALING   = array(    // as per Unit::GetCastingTimeForBonus()
         SPELL_EFFECT_SCHOOL_DAMAGE,         SPELL_EFFECT_ENVIRONMENTAL_DAMAGE,              SPELL_EFFECT_POWER_DRAIN,                       SPELL_EFFECT_HEALTH_LEECH,                      SPELL_EFFECT_POWER_BURN,
@@ -138,8 +138,7 @@ class SpellList extends DBTypeList
         SPELL_AURA_PERIODIC_DUMMY,          SPELL_AURA_PERIODIC_TRIGGER_SPELL_WITH_VALUE,   SPELL_AURA_PROC_TRIGGER_SPELL_WITH_VALUE,       SPELL_AURA_CONTROL_VEHICLE,                     SPELL_AURA_LINKED
     );
     public const array AURAS_MODEL_NPC          = array(
-        SPELL_AURA_TRANSFORM,               SPELL_AURA_MOUNTED,                             SPELL_AURA_CHANGE_MODEL_FOR_ALL_HUMANOIDS,      SPELL_AURA_X_RAY,
-        SPELL_AURA_MOD_FAKE_INEBRIATE
+        SPELL_AURA_TRANSFORM,               SPELL_AURA_MOUNTED,                             SPELL_AURA_CHANGE_MODEL_FOR_ALL_HUMANOIDS
     );
     public const array AURAS_PERIODIC_SCALING   = array(    // as per Unit::GetCastingTimeForBonus()
         SPELL_AURA_PERIODIC_DAMAGE,         SPELL_AURA_PERIODIC_HEAL,                       SPELL_AURA_PERIODIC_LEECH
@@ -533,6 +532,9 @@ class SpellList extends DBTypeList
         return $this->tools = array_values($tools);
     }
 
+    /**
+     * @return array [spellId => [effIdx => model]], reduced to the given spell / effect
+     */
     public function getModelInfo(int $spellId = 0, int $effIdx = 0) : array
     {
         $displays = $results = [];
@@ -553,97 +555,64 @@ class SpellList extends DBTypeList
 
                 // GO Model from MiscVal
                 if (in_array($this->curTpl['effect'.$i.'Id'], SpellList::EFFECTS_MODEL_OBJECT))
-                {
-                    if (isset($displays[Type::OBJECT][$id]))
-                        $displays[Type::OBJECT][$id][0][] = $i;
-                    else
-                        $displays[Type::OBJECT][$id] = [[$i], $effMV];
-                }
+                    $displays[Type::OBJECT][] = [$id, $i, $effMV];
                 // NPC Model from MiscVal
                 else if (in_array($this->curTpl['effect'.$i.'Id'], SpellList::EFFECTS_MODEL_NPC) || in_array($this->curTpl['effect'.$i.'AuraId'], SpellList::AURAS_MODEL_NPC))
-                {
-                    if (isset($displays[Type::NPC][$id]))
-                        $displays[Type::NPC][$id][0][] = $i;
-                    else
-                        $displays[Type::NPC][$id] = [[$i], $effMV];
-                }
+                    $displays[Type::NPC][] = [$id, $i, $effMV];
                 // Shapeshift
                 else if ($this->curTpl['effect'.$i.'AuraId'] == SPELL_AURA_MOD_SHAPESHIFT)
                 {
-                    $subForms = array(
-                        892  => [892,  29407, 29406, 29408, 29405],         // Cat - NE
-                        8571 => [8571, 29410, 29411, 29412],                // Cat - Tauren
-                        2281 => [2281, 29413, 29414, 29416, 29417],         // Bear - NE
-                        2289 => [2289, 29415, 29418, 29419, 29420, 29421]   // Bear - Tauren
-                    );
-
-                    if ($st = DB::Aowow()->selectRow('SELECT *, `displayIdA` AS "model1", `displayIdH` AS "model2" FROM ::shapeshiftforms WHERE `id` = %i', $effMV))
-                    {
-                        foreach ([1, 2] as $j)
-                            if (isset($subForms[$st['model'.$j]]))
-                                $st['model'.$j] = $subForms[$st['model'.$j]][array_rand($subForms[$st['model'.$j]])];
-
+                    if ($st = DB::Aowow()->selectRow('SELECT `creatureType`, `displayIdA`, `displayIdH` FROM ::shapeshiftforms WHERE `id` = %i', $effMV))
                         $results[$id][$i] = array(
                             'type'         => Type::NPC,
                             'creatureType' => $st['creatureType'],
-                            'displayId'    => $st['model2'] ? $st['model'.rand(1, 2)] : $st['model1'],
+                            'displayId'    => $st['displayIdA'] ?: $st['displayIdH'],
                             'displayName'  => Lang::game('st', $effMV)
                         );
-                    }
                 }
             }
         }
 
         if (!empty($displays[Type::NPC]))
         {
-            $nModels = new CreatureList(array(['id', array_column($displays[Type::NPC], 1)]));
-            foreach ($nModels->iterate() as $nId => $__)
+            $nModels = new CreatureList(array(['id', array_column($displays[Type::NPC], 2)]));
+            foreach ($displays[Type::NPC] as [$srcId, $idx, $npcId])
             {
-                foreach ($displays[Type::NPC] as $srcId => [$indizes, $npcId])
-                {
-                    if ($npcId == $nId)
-                    {
-                        foreach ($indizes as $idx)
-                        {
-                            $res = array(
-                                'type'        => Type::NPC,
-                                'typeId'      => $nId,
-                                'displayId'   => $nModels->getRandomModelId(),
-                                'displayName' => $nModels->getField('name', true)
-                            );
+                if (!$nModels->getEntry($npcId) || !($displayId = $nModels->getVisibleModelId()))
+                    continue;
 
-                            if ($nModels->getField('humanoid'))
-                                $res['humanoid'] = 1;
+                $results[$srcId][$idx] = array(
+                    'type'        => Type::NPC,
+                    'typeId'      => $npcId,
+                    'displayId'   => $displayId,
+                    'displayName' => $nModels->getField('name', true)
+                );
 
-                            $results[$srcId][$idx] = $res;
-                        }
-                    }
-                }
+                if ($nModels->getField('humanoid'))
+                    $results[$srcId][$idx]['humanoid'] = 1;
             }
         }
 
         if (!empty($displays[Type::OBJECT]))
         {
-            $oModels = new GameObjectList(array(['id', array_column($displays[Type::OBJECT], 1)]));
-            foreach ($oModels->iterate() as $oId => $__)
+            $oModels = new GameObjectList(array(['id', array_column($displays[Type::OBJECT], 2)]));
+            foreach ($displays[Type::OBJECT] as [$srcId, $idx, $objId])
             {
-                foreach ($displays[Type::OBJECT] as $srcId => [$indizes, $objId])
-                {
-                    if ($objId == $oId)
-                    {
-                        foreach ($indizes as $idx)
-                        {
-                            $results[$srcId][$idx] = array(
-                                'type'        => Type::OBJECT,
-                                'typeId'      => $oId,
-                                'displayId'   => $oModels->getField('displayId'),
-                                'displayName' => $oModels->getField('name', true)
-                            );
-                        }
-                    }
-                }
+                if (!$oModels->getEntry($objId))
+                    continue;
+
+                $results[$srcId][$idx] = array(
+                    'type'        => Type::OBJECT,
+                    'typeId'      => $objId,
+                    'displayId'   => $oModels->getField('displayId'),
+                    'displayName' => $oModels->getField('name', true)
+                );
             }
         }
+
+        foreach ($results as &$effects)
+            ksort($effects);
+        unset($effects);
 
         if ($spellId && $effIdx)
             return $results[$spellId][$effIdx] ?? [];

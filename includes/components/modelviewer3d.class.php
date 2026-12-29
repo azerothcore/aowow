@@ -7,7 +7,7 @@ if (!defined('AOWOW_REVISION'))
 
 
 /*
- * 3D model below Quick Facts and "View in 3D" for NPC, object and item pages, rendered by static/js/modelviewer3d.js.
+ * 3D model below Quick Facts and "View in 3D" for NPC, object, item and spell pages, rendered by static/js/modelviewer3d.js.
  * Off unless the config MODELVIEWER_3D is set. Model files come from `php aowow --build=modelviewer`
  * and are served from MODELVIEWER_URL, or from STATIC_URL/modelviewer when that is empty.
  * With MODELVIEWER_SOURCE = 1 the models come from an external ZamModelViewer host instead, see ModelViewer3DExternal.
@@ -48,6 +48,19 @@ class ModelViewer3D
             $button['slot'] = $slot;
 
         return $external ? ModelViewer3DExternal::button($type, $typeId, $button) : $button;
+    }
+
+    /**
+     * @param array $effects effIdx => model, as from SpellList::getModelInfo() for one spell
+     * @return array|false button data for the first effect with a model
+     */
+    public static function spellButton(array $effects) : array|false
+    {
+        foreach ($effects as $model)
+            if ($button = self::button($model['type'], $model['typeId'] ?? 0, $model['displayId']))
+                return $button;
+
+        return false;
     }
 
     /**

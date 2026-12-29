@@ -123,7 +123,7 @@ Cuando haya creado su cuenta de administrador, habrá terminado.
 
 #### 7. Opcional: visor de modelos 3D
 
-Las páginas de PNJ, entidades y objetos pueden mostrar su modelo en 3D debajo de Notas rápidas, dibujado en el navegador con WebGL a partir de archivos convertidos desde los datos de su propio cliente. Los visitantes pueden ocultarlo, y "Ver en 3D" abre una vista más grande. Está desactivado por defecto y no hace peticiones a otros sitios.
+Las páginas de PNJ, entidades, objetos y hechizos pueden mostrar su modelo en 3D debajo de Notas rápidas, dibujado en el navegador con WebGL a partir de archivos convertidos desde los datos de su propio cliente. Los visitantes pueden ocultarlo, y "Ver en 3D" abre una vista más grande. Está desactivado por defecto y no hace peticiones a otros sitios.
 
 1. Ejecute `php aowow --update` si su instalación es anterior al visor; añade las opciones `modelviewer_3d` y `modelviewer_url`.
 2. Extraiga también estos directorios de los archivos del cliente en `setup/mpqdata/` (o `setup/mpqdata/<localeCode>/`): `Creature/`, `Character/`, `World/`, `Item/ObjectComponents/`, `Item/TextureComponents/` y `Textures/BakedNpcTextures/`.
