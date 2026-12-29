@@ -107,7 +107,7 @@ class ItemBaseResponse extends TemplateResponse implements ICache
         $this->tooltip    = [$this->subject->getField('iconString'), $this->subject->getField('stackable'), false];
         $this->redButtons = array(
             BUTTON_WOWHEAD => true,
-            BUTTON_VIEW3D  => ModelViewer3D::button(Type::ITEM, $this->typeId, $_displayId, $_slot),
+            BUTTON_VIEW3D  => (in_array($_slot, [INVTYPE_NON_EQUIP, INVTYPE_TRINKET]) ? $this->getSummonModel() : false) ?: ModelViewer3D::button(Type::ITEM, $this->typeId, $_displayId, $_slot),
             BUTTON_COMPARE => $canBeWeighted,
             BUTTON_EQUIP   => in_array($_class, [ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR]) && User::getCharacters(),
             BUTTON_UPGRADE => $canBeWeighted ? ['class' => $_class, 'slot' => $_slot] : false,
@@ -605,6 +605,32 @@ class ItemBaseResponse extends TemplateResponse implements ICache
                 $infobox[] = 'Script'.Lang::main('colon').$_;
 
         return $infobox;
+    }
+
+    // mounts, companions, trinkets etc. have no model of their own: use the creature their spell mounts or summons
+    private function getSummonModel() : array|false
+    {
+        if (!Cfg::get('MODELVIEWER_3D'))
+            return false;
+
+        $ids = [];
+        for ($i = 1; $i < 6; $i++)
+            if (in_array($this->subject->getField('spellTrigger'.$i), [SPELL_TRIGGER_USE, SPELL_TRIGGER_USE_NODELAY, SPELL_TRIGGER_LEARN]) && $this->subject->getField('spellId'.$i) > 0)
+                $ids[] = $this->subject->getField('spellId'.$i);
+
+        if (!$ids)
+            return false;
+
+        $summons = array(DB::OR);
+        for ($i = 1; $i < 4; $i++)
+            array_push($summons, ['effect'.$i.'AuraId', SPELL_AURA_MOUNTED], ['effect'.$i.'Id', SPELL_EFFECT_SUMMON]);
+
+        $models = (new SpellList(array(['id', $ids], $summons)))->getModelInfo();
+        foreach ($ids as $id)
+            if ($button = ModelViewer3D::spellButton($models[$id] ?? []))
+                return $button;
+
+        return false;
     }
 
     private function tabUnlocks() : array

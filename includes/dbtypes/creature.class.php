@@ -10,6 +10,11 @@ class CreatureList extends DBTypeList
 {
     use spawnHelper;
 
+    private const int   DISPLAY_INVISIBLE = 11686;          // what players see of most triggers
+    private const array MODELS_INVISIBLE  = array(          // CreatureModelData.dbc: InvisibleStalker*.mdx, InvisibleMan.mdx
+        1731, 1752, 2206, 2296, 2372, 2382, 2481, 2512, 2513, 2611, 2636, 2790, 3230, 3274
+    );
+
     public static int    $type      = Type::NPC;
     public static string $brickFile = 'npc';
     public static string $dataTable = '::creature';
@@ -165,6 +170,22 @@ class CreatureList extends DBTypeList
         // no!
 
         return $x;
+    }
+
+    /**
+     * @return int first displayId; 0 if players can't see the creature (triggers have a placeholder model only GMs see)
+     */
+    public function getVisibleModelId() : int
+    {
+        $displayIds = array_filter([$this->curTpl['displayId1'], $this->curTpl['displayId2'], $this->curTpl['displayId3'], $this->curTpl['displayId4']]);
+
+        if ($this->curTpl['flagsExtra'] & CREATURE_FLAG_EXTRA_TRIGGER)
+            return 0;
+
+        if (in_array(self::DISPLAY_INVISIBLE, $displayIds) || in_array($this->curTpl['modelId'], self::MODELS_INVISIBLE))
+            return 0;
+
+        return reset($displayIds) ?: 0;
     }
 
     public function getRandomModelId() : int
