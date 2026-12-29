@@ -610,6 +610,9 @@ class ItemBaseResponse extends TemplateResponse implements ICache
     // mounts, companions, trinkets etc. have no model of their own: use the creature their spell mounts or summons
     private function getSummonModel() : array|false
     {
+        if (!Cfg::get('MODELVIEWER_3D'))
+            return false;
+
         $ids = [];
         for ($i = 1; $i < 6; $i++)
             if (in_array($this->subject->getField('spellTrigger'.$i), [SPELL_TRIGGER_USE, SPELL_TRIGGER_USE_NODELAY, SPELL_TRIGGER_LEARN]) && $this->subject->getField('spellId'.$i) > 0)
