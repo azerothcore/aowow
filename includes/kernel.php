@@ -228,7 +228,9 @@ try
     Lang::load(Locale::EN);
 
     // load config from DB
-    Cfg::load();
+    // on CLI go on without a connection, setup is what asks for the credentials
+    if (!CLI || DB::isConnected(DB_AOWOW))
+        Cfg::load();
 }
 catch (\Exception $e)
 {

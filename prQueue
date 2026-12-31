@@ -15,6 +15,12 @@ if (!CLI)
 if (CLI && getcwd().DIRECTORY_SEPARATOR.'prQueue' != __FILE__)
     die("this script must be run from root directory\n");
 
+if (!DB::isConnected(DB_AOWOW))
+{
+    Log::error('DB connection not set up!');
+    exit(EXIT_ERR);
+}
+
 // check if we already have a queue running
 if (!Profiler::queueLock(getmypid()))
     exit(EXIT_ERR_MISC);

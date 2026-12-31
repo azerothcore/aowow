@@ -43,6 +43,9 @@ CLISetup::registerUtility(new class extends UtilityScript
 
         CLI::write('[update] checking for sql updates...');
 
+        // --setup may have connected the db only after this script was constructed
+        [$this->date, $this->part] = array_values(DB::Aowow()->selectRow('SELECT `date`, `part` FROM ::dbversion'));
+
         $nFiles = 0;
         foreach (glob('setup/sql/updates/*.sql') as $file)
         {
