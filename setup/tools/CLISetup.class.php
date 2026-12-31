@@ -292,7 +292,7 @@ class CLISetup
                 CLI::write($e, Log::LEVEL_ERROR);
 
             CLI::write();
-            $status = EXIT_ERROR;
+            $status = EXIT_ERR;
         }
 
         if ($status == EXIT_OK && ($ff = $us->followupFn))
