@@ -1019,8 +1019,9 @@ class Search
 
         $cnd = $this->cndBase;
 
-        // Exclude internal wow stuff [override for staff, as done for cuFlags in __construct()]
-        if (!User::isInGroup(U_GROUP_EMPLOYEE))
+        // Exclude unavailable/disabled quests from the suggestions only [override for staff, as done for cuFlags in __construct()]
+        // the results page lists them with a label, but the dropdown has no place for one
+        if (($this->moduleMask & self::TYPE_OPEN) && !User::isInGroup(U_GROUP_EMPLOYEE))
             $cnd[] = [['cuFlags', CUSTOM_UNAVAILABLE | CUSTOM_DISABLED, '&'], 0];
 
         $cnd[] = $lookup;
