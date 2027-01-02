@@ -145,8 +145,8 @@ $lang = array(
 
         // infobox
         'unavailable'   => "Недоступно игрокам",
-        'disabled'      => "[Disabled]",
-        'disabledHint'  => "[Cannot be attained or completed]",
+        'disabled'      => "Отключено",
+        'disabledHint'  => "Невозможно получить или выполнить",
         'serverside'    => "[Serverside]",
         'serversideHint' => "[These informations are not in the Client and have been provided by sniffing and/or guessing.]",
 
