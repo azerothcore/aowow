@@ -228,7 +228,14 @@ class LootByContainer extends Loot
                         $modeBit => ['count' => $loot['count'], 'outof' => 10000]
                     );
                     if ($modeBit != 4)
+                    {
                         $modes[4] = $modes[$modeBit];
+
+                        // the stack size can differ between difficulties
+                        $modes[$modeBit]['stack'] = empty($loot['reference']) ? [$loot['min'], $loot['max']] : [$loot['multiplier'], $loot['multiplier']];
+                        if ($_ = self::buildStack(...$modes[$modeBit]['stack']))
+                            $modes[$modeBit]['pctstack'] = $_;
+                    }
 
                     // existing result row; merge modes and move on
                     if (!is_null($k = array_find_key($this->results, function($x) use ($loot) {

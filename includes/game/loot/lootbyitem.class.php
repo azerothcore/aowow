@@ -27,7 +27,7 @@ class LootByItem extends Loot
     public const int SPELL_CREATED      = 16;
     public const int ACHIEVEMENT_REWARD = 17;
 
-    private array  $chanceMods    = [];
+    private array  $refLoot       = [];                     // [reference id => [chance, multiplier, [min, max]]] best way to get the item from a reference
     private array  $listviewTabs  = array(
     //  [fileName, tabData, tabName, tabId, extraCols, hiddenCols, visibleCols]
         self::NPC_DROPPED        => [Type::NPC,         [], '$LANG.tab_droppedby',        'dropped-by',              [], [], []],
@@ -50,7 +50,8 @@ class LootByItem extends Loot
         self::ACHIEVEMENT_REWARD => [Type::ACHIEVEMENT, [], '$LANG.tab_rewardfrom',       'reward-from-achievement', [], [], []]
     );
     private string $queryTemplate =
-       'SELECT    lt1.`entry`                                          AS ARRAY_KEY,
+       'SELECT    lt1.`entry`                                          AS "entry",
+                  IF(lt1.`reference` = 0, 0, 1)                        AS "isRef",
                   IF(lt1.`reference` = 0, lt1.`item`, lt1.`reference`) AS "item",
                   lt1.`chance`                                         AS "chance",
                   SUM(IF(lt2.`chance` = 0, 1, 0))                      AS "nZeroItems",
@@ -62,7 +63,7 @@ class LootByItem extends Loot
         FROM      %n lt1
         LEFT JOIN %n lt2 ON lt1.`entry` = lt2.`entry` AND lt1.`groupid` = lt2.`groupid`
         WHERE     %and
-        GROUP BY  lt2.`entry`, lt2.`groupid`';
+        GROUP BY  lt1.`entry`, lt1.`item`, lt1.`reference`, lt1.`groupid`';
 
     /**
      * @param  int $entry   item id to find loot container for
@@ -89,16 +90,20 @@ class LootByItem extends Loot
 
     /**
      * calculate chance and stack info and apply to loot rows
+     * an entry can have several rows that give the item. Use the one with the highest chance
      *
      * @param  array $refs      loot rows to apply chance + stack info to
+     * @param  bool  $isRefLoot [optional] rows are from the reference table: save them for the rows using these references
      * @return array [entry => stack+chance-info]
      */
-    private function calcChance(array $refs) : array
+    private function calcChance(array $refs, bool $isRefLoot = false) : array
     {
         $result = [];
 
-        foreach ($refs as $rId => $ref)
+        foreach ($refs as $ref)
         {
+            $rId = $ref['entry'];
+
             // check for possible database inconsistencies
             if (!$ref['chance'] && !$ref['isGrouped'])
                 Log::info('Loot by Item: Ungrouped Item/Ref '.$ref['item'].' has 0% chance assigned!');
@@ -110,28 +115,49 @@ class LootByItem extends Loot
                 Log::info('Loot by Item: Item/Ref '.$ref['item'].' with adaptive chance cannot drop. Group already at 100%!');
 
             $chance = abs($ref['chance'] ?: (100 - $ref['sumChance']) / $ref['nZeroItems']) / 100;
+            $stack  = [$ref['min'], $ref['max']];
 
-            // apply inherited chanceMods
-            if (isset($this->chanceMods[$ref['item']]))
+            // apply chance and stack inherited from the reference
+            if ($ref['isRef'] && isset($this->refLoot[$ref['item']]))
             {
-                $chance *= $this->chanceMods[$ref['item']][0];
-                $chance  = 1 - pow(1 - $chance, $this->chanceMods[$ref['item']][1]);
+                [$refChance, $multiplier, $stack] = $this->refLoot[$ref['item']];
+
+                $chance *= $refChance;
+                $chance  = 1 - pow(1 - $chance, $multiplier);
             }
 
-            // save chance for parent-ref
-            $this->chanceMods[$rId] = [$chance, $ref['multiplier']];
+            // save for parent-ref
+            if ($isRefLoot && (!isset($this->refLoot[$rId]) || self::isBetter($chance, $stack, $this->refLoot[$rId][0], $this->refLoot[$rId][2])))
+                $this->refLoot[$rId] = [$chance, $ref['multiplier'], $stack];
+
+            if (isset($result[$rId]) && !self::isBetter($chance, $stack, $result[$rId]['percent'], $result[$rId]['stack']))
+                continue;
 
             $result[$rId] = array(
                 'percent' => $chance,
-                'stack'   => [$ref['min'], $ref['max']],
-                'count'   => $chance * 10000            // out of 10000; not rounded as the percent column shows ?? for 0
+                'stack'   => $stack,
+                'count'   => $chance * 10000                // out of 10000; not rounded as the percent column shows ?? for 0
             );
 
-            if ($_ = self::buildStack($ref['min'], $ref['max']))
+            if ($_ = self::buildStack(...$stack))
                 $result[$rId]['pctstack'] = $_;
         }
 
         return $result;
+    }
+
+    /**
+     * compare two ways to get the item: higher chance first, then larger stack
+     *
+     * @param  float $chance
+     * @param  array $stack         [min, max]
+     * @param  float $otherChance
+     * @param  array $otherStack    [min, max]
+     * @return bool  first one is better
+     */
+    private static function isBetter(float $chance, array $stack, float $otherChance, array $otherStack) : bool
+    {
+        return [$chance, $stack[1], $stack[0]] > [$otherChance, $otherStack[1], $otherStack[0]];
     }
 
     /**
@@ -155,39 +181,37 @@ class LootByItem extends Loot
      */
     private function getSpawnedDifficulties(string $spawnTable, array $ids) : array
     {
-        $spawns = DB::Aowow()->selectCol(
-           'SELECT   s.`typeId` AS ARRAY_KEY, z.`type` AS ARRAY_KEY2, BIT_OR(s.`spawnMask`)
-            FROM     %n s
-            JOIN     ::zones z ON z.`id` = s.`areaId`
-            WHERE    s.`typeId` IN %in
-            GROUP BY s.`typeId`, z.`type`',
+        $spawns = DB::Aowow()->selectAssoc(
+           'SELECT DISTINCT s.`typeId` AS "id", z.`type` AS "zoneType", s.`spawnMask`
+            FROM   %n s
+            JOIN   ::zones z ON z.`id` = s.`areaId`
+            WHERE  s.`typeId` IN %in',
             $spawnTable, $ids
         );
 
         $result = [];
-        foreach ($spawns ?: [] as $id => $masks)
+        foreach ($spawns ?: [] as ['id' => $id, 'zoneType' => $zoneType, 'spawnMask' => $mask])
         {
-            $result[$id] = [];
-            foreach ($masks as $zoneType => $mask)
+            $result[$id] ??= [];
+
+            [$mapType, $allowed] = match ((int)$zoneType)
             {
-                [$mapType, $allowed] = match ((int)$zoneType)
-                {
-                    MAP_TYPE_DUNGEON_HC    => [1, 0x3],
-                    MAP_TYPE_MMODE_RAID    => [2, 0x3],
-                    MAP_TYPE_MMODE_RAID_HC => [2, 0xF],
-                    default                => [0, 0x0]
-                };
+                MAP_TYPE_DUNGEON_HC    => [1, 0x3],
+                MAP_TYPE_MMODE_RAID    => [2, 0x3],
+                MAP_TYPE_MMODE_RAID_HC => [2, 0xF],
+                default                => [0, 0x0]
+            };
 
-                // spawns created by scripts have no mask -> assume all difficulties
-                $mask = ((int)$mask & $allowed) ?: $allowed;
+            // spawns created by scripts have no mask -> assume all difficulties
+            // check each spawn on its own; the creature may also have a normal spawn with a mask
+            $mask = ((int)$mask & $allowed) ?: $allowed;
 
-                for ($i = 0; $i < 4; $i++)
-                    if ($mask & (1 << $i))
-                        $result[$id][] = [$mapType, $i];
-            }
+            for ($i = 0; $i < 4; $i++)
+                if ($mask & (1 << $i))
+                    $result[$id][$mapType.':'.$i] = [$mapType, $i];
         }
 
-        return $result;
+        return array_map(array_values(...), $result);
     }
 
     /**
@@ -393,10 +417,10 @@ class LootByItem extends Loot
             $newRefs = DB::World()->selectAssoc(
                 $this->queryTemplate,
                 Loot::REFERENCE, Loot::REFERENCE,
-                [['lt1.`reference` IN %in', array_keys($curRefs)]]
+                [['lt1.`reference` IN %in', array_unique(array_column($curRefs, 'entry'))]]
             );
 
-            $refResults += $this->calcChance($curRefs);
+            $refResults += $this->calcChance($curRefs, true);
         }
 
         /*

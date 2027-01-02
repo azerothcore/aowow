@@ -3164,7 +3164,7 @@ Listview.funcBox = {
                 total = row.modes[mode].outof;
             }
 
-            // aowow: the stack size can differ between difficulties; only set for the sources of an item
+            // aowow: the stack size can differ between difficulties; not set for objects that can give an item
             if (row._stack == null)
                 row._stack = { stack: row.stack, pctstack: row.pctstack };
 
