@@ -2859,7 +2859,7 @@ var LANG = {
     lvquest_pickone:    "选取其中一个：",
     lvquest_alsoget:    "同时得到:",
     lvquest_removed:    "已移除",
-    lvquest_disabled:   "致残",
+    lvquest_disabled:   "禁用",
     lvquest_autoaccept: "自动接收",
     lvquest_hostile:    "(敌对)",
     lvquest_xp:         "$1 XP", // enUS

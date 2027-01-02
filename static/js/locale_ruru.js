@@ -2812,7 +2812,7 @@ var LANG = {
     lvquest_pickone:    "Возьмите: ",
     lvquest_alsoget:    "Вы получите: ",
     lvquest_removed:    "Удалено",                          // original
-    lvquest_disabled:   "Инвалид",                          // replacement
+    lvquest_disabled:   "Отключено",                        // replacement
     lvquest_autoaccept: "Автопринятие",
     lvquest_hostile:    "(Враг)",
     lvquest_xp:         "$1 очков опыта",
