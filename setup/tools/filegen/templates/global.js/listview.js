@@ -3164,6 +3164,21 @@ Listview.funcBox = {
                 total = row.modes[mode].outof;
             }
 
+            // aowow: the stack size can differ between difficulties; only set for the sources of an item
+            if (row._stack == null)
+                row._stack = { stack: row.stack, pctstack: row.pctstack };
+
+            var src = mode != null && row.modes && row.modes[mode] && row.modes[mode].stack ? row.modes[mode] : row._stack;
+            if (src.stack)
+            {
+                row.stack    = src.stack;
+                row.pctstack = src.pctstack;
+
+                // currency page: amount is the min stack size
+                if (row.currency && row.modes && row.modes.mode)
+                    row.currency = [[row.currency[0][0], src.stack[0]]];
+            }
+
             row.__tr    = null;
             row.count   = count;
             row.outof   = total;

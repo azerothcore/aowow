@@ -311,7 +311,7 @@ class LootByItem extends Loot
     }
 
     /**
-     * build loot part of a creature row: the highest chance and the chance of each difficulty
+     * build loot part of a creature row: the highest chance, and the chance and stack size of each difficulty
      *
      * @param  int   $npcId         listed creature
      * @param  array $versions      [1 => id, 2 => id, 3 => id] difficulty versions; 0 if unused
@@ -335,8 +335,11 @@ class LootByItem extends Loot
             $bit = self::getModeBit($mapType, $difficulty);
 
             $modes['mode'] |= $bit;
-            $modes[$bit]    = ['count' => $row['count'], 'outof' => 10000];
-            $loot[]         = $row;
+            $modes[$bit]    = ['count' => $row['count'], 'outof' => 10000, 'stack' => $row['stack']];
+            if (isset($row['pctstack']))
+                $modes[$bit]['pctstack'] = $row['pctstack'];
+
+            $loot[] = $row;
         }
 
         // no difficulty gives the item -> still list the creature
@@ -345,7 +348,8 @@ class LootByItem extends Loot
                 if (isset($lootIds[$id]))
                     $loot[] = $result[$lootIds[$id]];
 
-        usort($loot, fn($a, $b) => $b['percent'] <=> $a['percent']);
+        // same chance -> prefer the larger stack
+        usort($loot, fn($a, $b) => [$b['percent'], $b['stack'][1], $b['stack'][0]] <=> [$a['percent'], $a['stack'][1], $a['stack'][0]]);
 
         return array_merge($loot[0], ['modes' => $modes]);
     }
