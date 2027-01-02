@@ -434,6 +434,15 @@ Listview.templates = {
                     var wrapper = $WH.ce('div');
                     $WH.ae(wrapper, a);
 
+                    if (item.unavailable) {
+                        var label = $WH.ce('div');
+                        label.className = 'small2';
+                        label.style.fontStyle = 'italic';
+                        label.style.color = 'red';
+                        $WH.ae(label, $WH.ct(LANG.fiitems.notavailable));
+                        $WH.ae(wrapper, label);
+                    }
+
                     if (item.reqclass) {
                         var d = $WH.ce('div');
                         d.className = 'small2';
@@ -530,6 +539,11 @@ Listview.templates = {
                         d.style.position = 'absolute';
                         d.style.right = d.style.bottom = '3px';
 
+                        if (item.unavailable) {             // aowow: has its own line under the name; don't overlap it
+                            d.style.position = 'static';
+                            d.style.textAlign = 'right';
+                        }
+
                         if (item.heroic) {
                             var s = $WH.ce('span');
                             s.className = 'q2';
@@ -570,6 +584,10 @@ Listview.templates = {
 
                     if (item.heroic) {
                         buff += ' ' + LANG.lvitem_heroicitem;
+                    }
+
+                    if (item.unavailable) {
+                        buff += ' ' + LANG.fiitems.notavailable;
                     }
 
                     if (item.reqrace) {

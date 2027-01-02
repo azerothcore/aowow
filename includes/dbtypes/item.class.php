@@ -439,6 +439,9 @@ class ItemList extends DBTypeList
             if ($this->curTpl['flags'] & ITEM_FLAG_HEROIC_TOOLTIP)
                 $data[$this->id]['heroic'] = true;
 
+            if ($this->curTpl['cuFlags'] & CUSTOM_UNAVAILABLE)
+                $data[$this->id]['unavailable'] = true;
+
             if ($addInfoMask & LISTVIEWINFO_MODEL)
                 if ($_ = $this->getField('displayId'))
                     $data[$this->id]['displayid'] = $_;
