@@ -91,10 +91,9 @@ class LootByItem extends Loot
      * calculate chance and stack info and apply to loot rows
      *
      * @param  array $refs      loot rows to apply chance + stack info to
-     * @param  array $parents   [optional] ref loot ids this call is derived from
      * @return array [entry => stack+chance-info]
      */
-    private function calcChance(array $refs, array $parents = []) : array
+    private function calcChance(array $refs) : array
     {
         $result = [];
 
@@ -122,34 +121,242 @@ class LootByItem extends Loot
             // save chance for parent-ref
             $this->chanceMods[$rId] = [$chance, $ref['multiplier']];
 
-            // refTemplate doesn't point to a new ref -> we are done
-            if (in_array($rId, $parents))
-                continue;
-
             $result[$rId] = array(
                 'percent' => $chance,
                 'stack'   => [$ref['min'], $ref['max']],
-                'count'   => 1                          // ..and one for the sort script
+                'count'   => $chance * 10000            // out of 10000; not rounded as the percent column shows ?? for 0
             );
 
             if ($_ = self::buildStack($ref['min'], $ref['max']))
                 $result[$rId]['pctstack'] = $_;
         }
 
-        // sort by % DESC
-        uasort($result, fn($a, $b) => $b['percent'] <=> $a['percent']);
+        return $result;
+    }
+
+    /**
+     * get bit used by listviews for a difficulty
+     *
+     * @param  int $mapType     1: dungeon; 2: raid
+     * @param  int $difficulty  counted from 0
+     * @return int modes.mode bit
+     */
+    private static function getModeBit(int $mapType, int $difficulty) : int
+    {
+        return $mapType == 1 ? 1 << (1 - $difficulty) : 1 << (3 + $difficulty);
+    }
+
+    /**
+     * get difficulties in which creatures or objects are spawned
+     *
+     * @param  string $spawnTable   ::creature_spawns or ::objects_spawns
+     * @param  array  $ids          creature or object ids
+     * @return array  [id => [[mapType, difficulty], ..]]; empty list: spawned, but without difficulties; id not set: no known spawn
+     */
+    private function getSpawnedDifficulties(string $spawnTable, array $ids) : array
+    {
+        $spawns = DB::Aowow()->selectCol(
+           'SELECT   s.`typeId` AS ARRAY_KEY, z.`type` AS ARRAY_KEY2, BIT_OR(s.`spawnMask`)
+            FROM     %n s
+            JOIN     ::zones z ON z.`id` = s.`areaId`
+            WHERE    s.`typeId` IN %in
+            GROUP BY s.`typeId`, z.`type`',
+            $spawnTable, $ids
+        );
+
+        $result = [];
+        foreach ($spawns ?: [] as $id => $masks)
+        {
+            $result[$id] = [];
+            foreach ($masks as $zoneType => $mask)
+            {
+                [$mapType, $allowed] = match ((int)$zoneType)
+                {
+                    MAP_TYPE_DUNGEON_HC    => [1, 0x3],
+                    MAP_TYPE_MMODE_RAID    => [2, 0x3],
+                    MAP_TYPE_MMODE_RAID_HC => [2, 0xF],
+                    default                => [0, 0x0]
+                };
+
+                // spawns created by scripts have no mask -> assume all difficulties
+                $mask = ((int)$mask & $allowed) ?: $allowed;
+
+                for ($i = 0; $i < 4; $i++)
+                    if ($mask & (1 << $i))
+                        $result[$id][] = [$mapType, $i];
+            }
+        }
 
         return $result;
     }
 
     /**
+     * get difficulties in which a creature is found
+     *
+     * @param  int   $npcId     base creature
+     * @param  array $versions  [1 => id, 2 => id, 3 => id] difficulty versions; 0 if unused
+     * @param  int   $maxLevel  max level of the base creature
+     * @param  array $spawned   result of getSpawnedDifficulties
+     * @return array [[mapType, difficulty], ..]
+     */
+    private function getNpcDifficulties(int $npcId, array $versions, int $maxLevel, array $spawned) : array
+    {
+        if (isset($spawned[$npcId]))
+            return $spawned[$npcId];
+
+        // no known spawn -> guess from the difficulty versions
+        if (!array_filter($versions))
+            return [];
+
+        if ($versions[2] || $versions[3])
+        {
+            if ($maxLevel < 80)                             // level brackets of Alterac Valley
+                return [];
+
+            $result = [[2, 0], [2, 1]];
+            if ($versions[2])
+                $result[] = [2, 2];
+            if ($versions[3])
+                $result[] = [2, 3];
+
+            return $result;
+        }
+
+        return $maxLevel >= 83 ? [[2, 0], [2, 1]] : [[1, 0], [1, 1]];
+    }
+
+    /**
+     * get creature used by the server for a difficulty. See Creature::InitEntry() in AzerothCore
+     *
+     * @param  int   $npcId       base creature
+     * @param  array $versions    [1 => id, 2 => id, 3 => id] difficulty versions; 0 if unused
+     * @param  int   $mapType     1: dungeon; 2: raid
+     * @param  int   $difficulty  counted from 0
+     * @return int   creature id
+     */
+    private function getNpcVersion(int $npcId, array $versions, int $mapType, int $difficulty) : int
+    {
+        while ($difficulty > 0)
+        {
+            if ($versions[$difficulty])
+                return $versions[$difficulty];
+
+            $difficulty -= $mapType == 2 && $difficulty > 1 ? 2 : 1;
+        }
+
+        return $npcId;
+    }
+
+    /**
+     * get difficulties in which objects are found
+     *
+     * @param  array $ids   object ids
+     * @return array [id => modes.mode]
+     */
+    private function getObjectModes(array $ids) : array
+    {
+        $result = array_fill_keys($ids, 0);
+
+        $versions = DB::Aowow()->selectAssoc(
+           'SELECT `normal10`, `normal25`, `heroic10`, `heroic25`, `mapType`
+            FROM   ::objectdifficulty
+            WHERE  `normal10` IN %in OR `normal25` IN %in OR
+                   `heroic10` IN %in OR `heroic25` IN %in',
+            $ids, $ids, $ids, $ids
+        );
+
+        foreach ($versions ?: [] as $row)
+            foreach (['normal10', 'normal25', 'heroic10', 'heroic25'] as $difficulty => $column)
+                if (isset($result[$row[$column]]))
+                    $result[$row[$column]] |= self::getModeBit($row['mapType'], $difficulty);
+
+        // not a difficulty version
+        if ($ids = array_keys($result, 0, true))
+            foreach ($this->getSpawnedDifficulties('::objects_spawns', $ids) as $id => $difficulties)
+                foreach ($difficulties as [$mapType, $difficulty])
+                    $result[$id] |= self::getModeBit($mapType, $difficulty);
+
+        return $result;
+    }
+
+    /**
+     * get difficulty data of the creatures listed by handleNpcLoot
+     *
+     * @param  CreatureList  $npc        creatures that can give the item
+     * @param  ?CreatureList $parentObj  base versions of these creatures
+     * @return array [id => [versions, difficulties]]
+     */
+    private function getShownNpcs(CreatureList $npc, ?CreatureList $parentObj) : array
+    {
+        $getInfo = fn(CreatureList $x) => array(
+            [1 => (int)$x->getField('difficultyEntry1'), 2 => (int)$x->getField('difficultyEntry2'), 3 => (int)$x->getField('difficultyEntry3')],
+            (int)$x->getField('maxLevel')
+        );
+
+        $base = [];
+        if ($parentObj && !$parentObj->error)
+            foreach ($parentObj->iterate() as $__)
+                $base[$parentObj->id] = $getInfo($parentObj);
+
+        $shown = $base;
+        foreach ($npc->iterate() as $__)
+            if (!isset($base[$npc->getField('parentId')]))
+                $shown[$npc->id] ??= $getInfo($npc);
+
+        $spawned = $this->getSpawnedDifficulties('::creature_spawns', array_keys($shown));
+        foreach ($shown as $id => [$versions, $maxLevel])
+            $shown[$id] = [$versions, $this->getNpcDifficulties($id, $versions, $maxLevel, $spawned)];
+
+        return $shown;
+    }
+
+    /**
+     * build loot part of a creature row: the highest chance and the chance of each difficulty
+     *
+     * @param  int   $npcId         listed creature
+     * @param  array $versions      [1 => id, 2 => id, 3 => id] difficulty versions; 0 if unused
+     * @param  array $difficulties  [[mapType, difficulty], ..]
+     * @param  array $lootIds       [creature id => loot id] creatures that can give the item
+     * @param  array $result        [loot id => stack+chance-info]
+     * @return array stack+chance-info with modes
+     */
+    private function buildNpcLoot(int $npcId, array $versions, array $difficulties, array $lootIds, array $result) : array
+    {
+        $modes = ['mode' => 0];
+        $loot  = [];
+
+        foreach ($difficulties as [$mapType, $difficulty])
+        {
+            $usedId = $this->getNpcVersion($npcId, $versions, $mapType, $difficulty);
+            if (!isset($lootIds[$usedId]))
+                continue;
+
+            $row = $result[$lootIds[$usedId]];
+            $bit = self::getModeBit($mapType, $difficulty);
+
+            $modes['mode'] |= $bit;
+            $modes[$bit]    = ['count' => $row['count'], 'outof' => 10000];
+            $loot[]         = $row;
+        }
+
+        // no difficulty gives the item -> still list the creature
+        if (!$loot)
+            foreach ([$npcId, ...$versions] as $id)
+                if (isset($lootIds[$id]))
+                    $loot[] = $result[$lootIds[$id]];
+
+        usort($loot, fn($a, $b) => $b['percent'] <=> $a['percent']);
+
+        return array_merge($loot[0], ['modes' => $modes]);
+    }
+
+    /**
      * fetch loot container for item provided to __construct
      *
-     * @param  int   $maxResults    [optional] SQL_LIMIT override
      * @param  array $lootTableList [optional] limit lookup to provided loot template table names
      * @return bool  success
      */
-    public function getByItem(int $maxResults = Listview::DEFAULT_SIZE, array $lootTableList = []) : bool
+    public function getByItem(array $lootTableList = []) : bool
     {
         if (!$this->entry)
             return false;
@@ -185,7 +392,7 @@ class LootByItem extends Loot
                 [['lt1.`reference` IN %in', array_keys($curRefs)]]
             );
 
-            $refResults += $this->calcChance($curRefs, array_column($newRefs, 'item'));
+            $refResults += $this->calcChance($curRefs);
         }
 
         /*
@@ -219,9 +426,7 @@ class LootByItem extends Loot
                 $result[abs($k)] = $v;
             }
 
-            // cap fetched entries to the sql-limit to guarantee that the highest chance items get selected first
-            // screws with GO-loot and skinning-loot as these templates are shared for several tabs (fish, herb, ore) and (herb, ore, leather)
-            $ids = array_slice(array_keys($result), 0, $maxResults);
+            $ids = array_keys($result);
 
             // fill ListviewTabs
             match ($lootTemplate)
@@ -248,6 +453,17 @@ class LootByItem extends Loot
                 'name' => $name,
                 'id'   => $id
             );
+
+            // show difficulty buttons if any source has a difficulty
+            if (in_array($type, [Type::NPC, Type::OBJECT]) && array_filter($data, fn($x) => $x['modes']['mode']))
+            {
+                $tabData['_totalCount']     = 10000;
+                $tabData['computeDataFunc'] = '$Listview.funcBox.initLootTable';
+                $tabData['onAfterCreate']   = '$Listview.funcBox.addModeIndicator';
+
+                if ($type == Type::OBJECT)
+                    $extraCols[] = '$Listview.extraCols.mode';
+            }
 
             if ($extraCols)
                 $tabData['extraCols'] = array_unique($extraCols);
@@ -298,9 +514,13 @@ class LootByItem extends Loot
         // difficulty versions are displayed as their base version
         // resolve them by creature id; loot ids are not guaranteed to match it and may be shared between creatures
         $parentIds = [];
+        $lootIds   = [];
         foreach ($npc->iterate() as $__)
+        {
+            $lootIds[$npc->id] = $npc->getField($dbField);
             if ($p = $npc->getField('parentId'))
                 $parentIds[$p] = $p;
+        }
 
         if ($parentIds)
         {
@@ -315,21 +535,17 @@ class LootByItem extends Loot
         $srcData = $npc->getListviewData();
         $this->storeJSGlobals($npc->getJSGlobals(GLOBALINFO_SELF | GLOBALINFO_RELATED));
 
+        $shown  = $this->getShownNpcs($npc, $parentObj ?? null);
         $listed = [];
         foreach ($npc->iterate() as $__)
         {
-            // base version is already listed through one of its difficulty versions
-            if (isset($parentData[$npc->id]))
-                continue;
-
             $shownId = isset($parentData[$npc->getField('parentId')]) ? $npc->getField('parentId') : $npc->id;
-            $lootId  = $npc->getField($dbField);
 
-            // difficulty versions sharing a loot template would otherwise list their base version multiple times
-            if (isset($listed[$shownId][$lootId]))
+            // one row per creature; its difficulty versions are merged into it
+            if (isset($listed[$shownId]))
                 continue;
 
-            $listed[$shownId][$lootId] = true;
+            $listed[$shownId] = true;
 
             if ($tabId == self::NPC_SKINNED)
                 $tabRef = match(true)
@@ -342,7 +558,9 @@ class LootByItem extends Loot
 
             [, &$data, , , &$extraCols, ,] = $this->listviewTabs[$tabRef ?? $tabId];
 
-            $data[]      = array_merge($parentData[$shownId] ?? $srcData[$npc->id], $result[$lootId]);
+            [$versions, $difficulties] = $shown[$shownId];
+
+            $data[]      = array_merge($parentData[$shownId] ?? $srcData[$npc->id], $this->buildNpcLoot($shownId, $versions, $difficulties, $lootIds, $result));
             $extraCols[] = '$Listview.extraCols.percent';
         }
 
@@ -429,7 +647,10 @@ class LootByItem extends Loot
         if ($srcObj->error)
             return false;
 
-        foreach ($srcObj->getListviewData() as $id => $row)
+        $srcData = $srcObj->getListviewData();
+        $modes   = $this->getObjectModes(array_keys($srcData));
+
+        foreach ($srcData as $id => $row)
         {
             $tabId = match($row['type'])
             {
@@ -441,7 +662,13 @@ class LootByItem extends Loot
 
             [, &$tabData, , , &$extraCols, , &$visibleCols] = $this->listviewTabs[$tabId];
 
-            $tabData[]   = array_merge($row, $result[$srcObj->getEntry($id)['lootId']]);
+            $loot          = $result[$srcObj->getEntry($id)['lootId']];
+            $loot['modes'] = ['mode' => $modes[$id]];
+            foreach ([1, 2, 8, 16, 32, 64] as $bit)
+                if ($modes[$id] & $bit)
+                    $loot['modes'][$bit] = ['count' => $loot['count'], 'outof' => 10000];
+
+            $tabData[]   = array_merge($row, $loot);
             $extraCols[] = '$Listview.extraCols.percent';
             if ($tabId != 15)
                 $visibleCols[] = 'skill';

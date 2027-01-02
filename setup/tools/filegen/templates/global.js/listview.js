@@ -3060,7 +3060,15 @@ Listview.funcBox = {
                 nModes++;
         }
 
-        if (nModes < 2)
+        // aowow: rows may all share the same set of difficulties; 99 (trash) has no button
+        var nButtons = 0;
+        for (var i in this._lootModes)
+        {
+            if (i != 99 && this._lootModes[i] > 0)
+                nButtons++;
+        }
+
+        if (nModes < 2 && nButtons < 2)
             return;
 
         var    pm      = location.hash.match(/:mode=([^:]+)/),
@@ -3150,7 +3158,7 @@ Listview.funcBox = {
 
             var count = row._count;
 
-            if (mode != null && row.modes[mode])
+            if (mode != null && row.modes && row.modes[mode])
             {
                 count = row.modes[mode].count;
                 total = row.modes[mode].outof;
