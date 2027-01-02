@@ -3060,7 +3060,15 @@ Listview.funcBox = {
                 nModes++;
         }
 
-        if (nModes < 2)
+        // aowow: rows may all share the same set of difficulties; 99 (trash) has no button
+        var nButtons = 0;
+        for (var i in this._lootModes)
+        {
+            if (i != 99 && this._lootModes[i] > 0)
+                nButtons++;
+        }
+
+        if (nModes < 2 && nButtons < 2)
             return;
 
         var    pm      = location.hash.match(/:mode=([^:]+)/),
@@ -3150,10 +3158,25 @@ Listview.funcBox = {
 
             var count = row._count;
 
-            if (mode != null && row.modes[mode])
+            if (mode != null && row.modes && row.modes[mode])
             {
                 count = row.modes[mode].count;
                 total = row.modes[mode].outof;
+            }
+
+            // aowow: the stack size can differ between difficulties; not set for objects that can give an item
+            if (row._stack == null)
+                row._stack = { stack: row.stack, pctstack: row.pctstack };
+
+            var src = mode != null && row.modes && row.modes[mode] && row.modes[mode].stack ? row.modes[mode] : row._stack;
+            if (src.stack)
+            {
+                row.stack    = src.stack;
+                row.pctstack = src.pctstack;
+
+                // currency page: amount is the min stack size
+                if (row.currency && row.modes && row.modes.mode)
+                    row.currency = [[row.currency[0][0], src.stack[0]]];
             }
 
             row.__tr    = null;
